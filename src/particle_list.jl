@@ -39,11 +39,12 @@ stored value for a parameter. The names must not repeat each other, the field na
 of a `Particle`; a name that does throws an `ArgumentError`.
 
 `species` is the table of particle species, each a [`Species`](@ref) with a charge and a mass, and
-`speciesindex` gives the species of each particle as an index into that table. The table is
-converted to the element type of `list`, and the index is copied. A list built without `species`
-holds one species with charge and mass one, so `chargeweights(pl)[1, i]` is the weight `w_i` of
-particle `i`. A list with more than one species needs an explicit `speciesindex` of length `np`,
-with every index in `1:length(species)`.
+`speciesindex` gives the species of each particle as an index into that table. Like `list`, both
+are stored as given; the table is copied only to convert it to the element type of `list`, and
+the index only to convert it to `Int`. A list built without `species` holds one species with
+charge and mass one, and a read-only index of ones that takes no memory per particle, so
+`chargeweights(pl)[1, i]` is the weight `w_i` of particle `i`. A list with more than one species
+needs an explicit `speciesindex` of length `np`, with every index in `1:length(species)`.
 
 The second form makes a zero list of element type `DT` with `np` particles of `nd` components.
 The third form stacks positions `x`, velocities `v` and weights `w`, and defines the variables
@@ -52,14 +53,14 @@ wrote, from a group `path` of an HDF5 file or from the file at `fpath`. `h5save`
 index that is an integer or a unit range, and throws an `ArgumentError` for any other index.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
-    VART <: NamedTuple, IND <: NamedTuple}
+    VART <: NamedTuple, IND <: NamedTuple, SIT <: AbstractVector{Int}}
     list::ST
     views::VT
     params::PT
     variables::VART
     indices::IND
     species::Vector{Species{T}}
-    speciesindex::Vector{Int}
+    speciesindex::SIT
 
     function ParticleList(list, views, params, variables, indices, species, speciesindex)
         _check_names(ParticleList, views, params)
@@ -69,7 +70,7 @@ struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTup
         all(in(eachindex(species)), speciesindex) || throw(ArgumentError(
             "speciesindex lies outside 1:$(length(species))"))
         new{eltype(list), typeof(list), typeof(views), typeof(params),
-            typeof(variables), typeof(indices)}(
+            typeof(variables), typeof(indices), typeof(speciesindex)}(
             list, views, params, variables, indices, species, speciesindex)
     end
 end
@@ -86,13 +87,16 @@ function ParticleList(
     if speciesindex === nothing
         length(species) > 1 && throw(ArgumentError(
             "a ParticleList with $(length(species)) species needs an explicit speciesindex"))
-        index = ones(Int, size(list, 2))
+        # a read-only vector of ones in constant memory
+        index = StepRangeLen(1, 0, size(list, 2))
     else
-        index = collect(Int, speciesindex)
+        index = speciesindex isa AbstractVector{Int} ? speciesindex :
+                collect(Int, speciesindex)
     end
 
-    ParticleList(list, views, sparameters, vars, svariables,
-        Species{eltype(list)}.(species), index)
+    T = eltype(list)
+    table = species isa Vector{Species{T}} ? species : Species{T}.(species)
+    ParticleList(list, views, sparameters, vars, svariables, table, index)
 end
 
 function ParticleList(::Type{DT}, np::Int, nd::Int; kwargs...) where {DT}
@@ -282,7 +286,7 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
     sgroup["name"] = [String(s.name) for s in p.species]
     sgroup["charge"] = charge.(p.species)
     sgroup["mass"] = mass.(p.species)
-    sgroup["index"] = p.speciesindex
+    sgroup["index"] = convert(Vector{Int}, p.speciesindex)
 
     group["particles"] = p.list
 end

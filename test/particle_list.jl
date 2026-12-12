@@ -109,6 +109,11 @@ plh5 = ParticleList(h5file)
 include("helpers/allocations.jl")
 
 _chargeweight(pl, i) = chargeweights(pl)[1, i]
+_defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
+function _indexedlist(z, tbl, idx)
+    ParticleList(z; variables = (x = 1, v = 2, w = 3), species = tbl,
+        speciesindex = idx)
+end
 
 # the species table, the per-particle index, and the accessors
 @testset "species table and accessors ($T)" for T in (Float32, Float64)
@@ -151,11 +156,22 @@ _chargeweight(pl, i) = chargeweights(pl)[1, i]
     @test ParticleList(z; variables = vars, species = specieslist,
         speciesindex = Int32[1, 2, 1, 2, 2]) == pl
 
-    # the list copies the index, so a later write to the caller's vector leaves it valid
+    # like `list`, an `Int` index and a table of the element type are stored as given, not copied;
+    # another type is converted
     idx = copy(speciesindex)
-    pli = ParticleList(z; variables = vars, species = specieslist, speciesindex = idx)
-    idx[1] = 7
-    @test pli.speciesindex == speciesindex
+    tbl = Species{T}.(specieslist)
+    pli = ParticleList(z; variables = vars, species = tbl, speciesindex = idx)
+    @test pli.speciesindex === idx
+    @test pli.species === tbl
+    @test pli.speciesindex isa Vector{Int}
+    @test ParticleList(z; variables = vars, species = specieslist,
+        speciesindex = Int32.(speciesindex)).speciesindex isa Vector{Int}
+    # ... so construction allocates nothing per particle, where a copy of the index would add
+    # 8000 bytes between 1000 and 2000 particles
+    if Base.JLOptions().code_coverage == 0
+        @test abs(allocations(_indexedlist, rand(T, nd, 2000), tbl, rand(1:2, 2000)) -
+                  allocations(_indexedlist, rand(T, nd, 1000), tbl, rand(1:2, 1000))) <= 64
+    end
 
     # construction throws in three cases; the range is checked on both sides
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
@@ -179,10 +195,18 @@ _chargeweight(pl, i) = chargeweights(pl)[1, i]
     pld = ParticleList(z; variables = vars)
     @test pld.species == [Species(:default, one(T), one(T))]
     @test pld.speciesindex == ones(Int, np)
+    # ... and stores no index per particle: a list of 2000 particles allocates what one of 1000
+    # does, where a stored index would add 8000 bytes
+    if Base.JLOptions().code_coverage == 0
+        @test abs(allocations(_defaultlist, rand(T, nd, 2000)) -
+                  allocations(_defaultlist, rand(T, nd, 1000))) <= 64
+    end
     @test charge(pld, 1) == one(T)
     @test mass(pld, 1) == one(T)
     @test species(pld, 1).name === :default
     @test vec(collect(chargeweights(pld))) == collect(pld.w)
+    # the index of one species is read-only, as any other index would lie outside the table
+    @test_throws r"^CanonicalIndexError: setindex! not defined" pld.speciesindex[1] = 2
 
     # an empty species table with np ≥ 1 throws through the out-of-range check
     @test_throws ArgumentError ParticleList(z; variables = vars, species = Species[])

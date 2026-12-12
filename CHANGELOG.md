@@ -28,14 +28,23 @@ makes it worth keeping.
 
   | | `fff0a17` | this release |
   |:--|--:|--:|
-  | `Base.summarysize(pl)` | 289.9 MiB | 61.0 MiB |
-  | construction, allocated | 236.5 MiB | 7.6 MiB |
-  | construction, time | 7.5 ms | 0.31 ms |
-  | `for p in pl; s += p.x[1]; end` | 15.5 ms | 0.52 ms |
-  | `pl1 == pl2` | 76.8 ms | 2.0 ms |
+  | `Base.summarysize(pl)` | 289.9 MiB | 53.4 MiB |
+  | construction, allocated | 236.5 MiB | 0.001 MiB |
+  | construction, time | 7.5 ms | 0.063 ms |
+  | `for p in pl; s += p.x[1]; end` | 15.5 ms | 0.53 ms |
+  | `pl1 == pl2` | 76.8 ms | 1.8 ms |
 
-  The remaining 7.6 MiB is the species index. No dependent read the stored vector: VlasovMethods
-  uses `pl.list` and the variable views.
+  The 53.4 MiB are the matrix `rand(7, 10^6)` itself, and the last column includes the change to
+  the species index below. No dependent read the stored vector: VlasovMethods uses `pl.list` and
+  the variable views.
+- **`ParticleList` stores the species table and the species index as given, and its default
+  index takes no memory per particle.** The default index is the read-only vector of ones
+  `StepRangeLen(1, 0, np)` instead of `ones(Int, np)`, so it no longer adds 8 bytes per particle,
+  and a write to it throws, as no other index is valid with one species. An explicit index of
+  element type `Int` and a table of the element type of `list` are no longer copied, as `list`
+  never was: a later write to the caller's vector changes the list. The type of the index is a new
+  last type parameter of `ParticleList`. The accessors `charge`, `mass`, `species` and
+  `chargeweights` run as fast as before.
 
 ### Bug Fixes
 
