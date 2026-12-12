@@ -43,8 +43,8 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 @test pl.v == view(pl.list, 4:6, :)
 @test pl.z == view(pl.list, 1:6, :)
 
-# test particle vector
-@test pl.particles ==
+# test the particles
+@test collect(eachparticle(pl)) ==
       [Particle(view(pa, :, i); variables = _sort_ntuple(vars), parameters = params)
        for i in axes(pa, 2)]
 
@@ -63,7 +63,7 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 @test size(pl) == (nd, np)
 
 # test getindex methods
-@test pl[1] == pl.particles[1]
+@test pl[1] == first(eachparticle(pl))
 @test pl[1, 1] == pl.list[1, 1] == pa[1, 1]
 @test pl[1, :] == pl.list[1, :] == pa[1, :]
 @test pl[:, 1] == pl.list[:, 1] == pa[:, 1]
@@ -74,7 +74,7 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 # .
 
 # test iterate methods
-@test eachindex(pl) == eachindex(pl.particles)
+@test eachindex(pl) == 1:np
 
 i = 0
 for p in pl
@@ -333,7 +333,7 @@ end
 _getx(pl) = pl.x
 _geta(pl) = pl.a
 _getlist(pl) = pl.list
-_getparticles(pl) = pl.particles
+_getindices(pl) = pl.indices
 _hasx(pl) = hasproperty(pl, :x)
 _hasa(pl) = hasproperty(pl, :a)
 _haslist(pl) = hasproperty(pl, :list)
@@ -352,6 +352,15 @@ _setcolumn!(pl, X, j) = setindex!(pl, X, :, j)
 _firststate(pl) = (r = iterate(pl); r === nothing ? 0 : r[2])
 _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
 
+# a loop over the particles builds each one on demand, and allocates nothing
+function _sumfirst(pl)
+    s = zero(eltype(pl))
+    for p in pl
+        s += p.x[1]
+    end
+    return s
+end
+
 # the accessors, the scalar indexing, the column assignment and the iteration of a list
 @testset "accessors, indexing and iteration ($T)" for T in (Float32, Float64)
     np = 4
@@ -368,7 +377,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     @test @inferred(_getx(pl)) == view(z, 1:2, :)
     @test @inferred(_geta(pl)) === 1
     @test @inferred(_getlist(pl)) === z
-    @test @inferred(_getparticles(pl)) === getfield(pl, :particles)
+    @test @inferred(_getindices(pl)) === getfield(pl, :indices)
     @test @inferred(_hasx(pl)) === true
     @test @inferred(_hasa(pl)) === true
     @test @inferred(_haslist(pl)) === true
@@ -390,7 +399,9 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     @test @inferred(eachindex(pl)) === Base.OneTo(np)
     @test @inferred(eachindex(pl0)) === Base.OneTo(0)
     @test @inferred(eltype(pl)) === T
-    @test @inferred(eachparticle(pl)) === pl.particles
+    @test collect(@inferred(eachparticle(pl))) == [pl[i] for i in 1:np]
+    @test isempty(collect(eachparticle(pl0)))
+    @test isapprox(@inferred(_sumfirst(pl)), sum(z[1, :]); rtol = 8 * eps(T))
 
     # iteration: the first call, a call with the state the first returned, the end, and an empty
     # list
@@ -408,7 +419,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
         @test allocations(_getx, pl) == 0
         @test allocations(_geta, pl) == 0
         @test allocations(_getlist, pl) == 0
-        @test allocations(_getparticles, pl) == 0
+        @test allocations(_getindices, pl) == 0
         @test allocations(_hasx, pl) == 0
         @test allocations(_hasa, pl) == 0
         @test allocations(_haslist, pl) == 0
@@ -427,6 +438,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
         @test allocations(eachindex, pl0) == 0
         @test allocations(eltype, pl) == 0
         @test allocations(eachparticle, pl) == 0
+        @test allocations(_sumfirst, pl) == 0
 
         @test allocations(_firststate, pl) == 0
         @test allocations(_nextstate, pl, s) == 0

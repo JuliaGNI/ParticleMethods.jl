@@ -14,12 +14,34 @@ makes it worth keeping.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- **`ParticleList` builds each `Particle` on demand and no longer stores a vector of them**
+  (K3). `pl[i]` and iteration return a particle on a view of column `i`, as before, but the
+  field `particles` and its type parameter are gone, so `pl.particles` throws, and
+  `eachparticle(pl)` returns a lazy iterator; `collect(eachparticle(pl))` gives the vector. The
+  field-wise constructor takes seven arguments, without `particles`. A variable or parameter may
+  now be named `particles`, but not `state`, the field name of a `Particle`. For a `7 × 10⁶`
+  `Float64` list with four variables, measured on commit `fff0a17` and on this release with one
+  script, minimum of five runs:
+
+  | | `fff0a17` | this release |
+  |:--|--:|--:|
+  | `Base.summarysize(pl)` | 289.9 MiB | 61.0 MiB |
+  | construction, allocated | 236.5 MiB | 7.6 MiB |
+  | construction, time | 7.5 ms | 0.31 ms |
+  | `for p in pl; s += p.x[1]; end` | 15.5 ms | 0.52 ms |
+  | `pl1 == pl2` | 76.8 ms | 2.0 ms |
+
+  The remaining 7.6 MiB is the species index. No dependent read the stored vector: VlasovMethods
+  uses `pl.list` and the variable views.
+
 ### Bug Fixes
 
 - **`pl[i] = p` copies the state of the particle `p` into column `i` of the list.** It replaced the
   element `i` of the particle vector instead, so `pl.list` kept the old column while `pl[i]` read
   the state of `p`, which could be a column of another list; a particle whose state is not a
-  column view threw a `MethodError`. `pl[i] = p` now returns `pl`, not the particle vector.
+  column view threw a `MethodError`. `pl[i] = p` now returns `pl`.
 - **`h5save` throws an `ArgumentError` for a variable index that is not an integer or a unit
   range**, before it writes anything. It wrote the first and the last index only, so a variable
   `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a different variable with no error.
@@ -41,15 +63,15 @@ makes it worth keeping.
   `ParticleList(x, v, w)` inferred a `UnionAll`. The order now comes from the type of the
   `NamedTuple`.
 - **`==` on two lists compares `list`, `indices`, `params`, `species` and `speciesindex`**, the
-  fields that determine the others. For a `7 × 10⁶` list it takes 2.0 ms instead of 83.3 ms
-  (minimum of five runs; the baseline is commit `fff0a17`).
+  fields that determine the others, instead of every particle and view as well; the table above
+  gives the time.
 - **`ParticleMethods` imports the three HDF5 names it uses** instead of all names that HDF5
   exports.
 
 The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
-of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The test that a
-particle on a column of a list allocates nothing guards the name check, which allocates 64 bytes
-per particle when it does not specialise on the type.
+of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
+of `pl[i]` and of a loop over the particles, in `test/particle_list.jl`, guard the name check,
+which allocates 64 bytes on every `pl[i]` when it does not specialise on the type.
 
 ## [0.2.0] — 2026-11-14
 

@@ -27,15 +27,16 @@ end
     ParticleList(fpath::AbstractString, path = "/")
 
 A list of particles, stored as the columns of the matrix `list`. Each column is the state of one
-particle, and `pl[i]` is that particle as a [`Particle`](@ref). `pl[i] = p` copies the state of
-the particle `p` into that column, and `pl[i, j]` indexes `list`.
+particle, and `pl[i]` is that particle as a [`Particle`](@ref), built on demand as a view into the
+column. `pl[i] = p` copies the state of the particle `p` into that column, and `pl[i, j]` indexes
+`list`.
 
 `variables` maps names to row indices or row ranges of `list`, and `parameters` maps names to
-values; the list stores both in the order of their names. Each name is a property of the list:
-`pl.x` is a view into the rows of a variable `x` for all particles, and the stored value for a
-parameter. The names must not repeat each other or the field names `list`, `views`, `params`,
-`particles`, `variables`, `indices`, `species` and `speciesindex`; a name that does throws an
-`ArgumentError`.
+values; the list stores both in the order of their names. Each name is a property of the list and
+of its particles: `pl.x` is a view into the rows of a variable `x` for all particles, and the
+stored value for a parameter. The names must not repeat each other, the field names `list`,
+`views`, `params`, `variables`, `indices`, `species` and `speciesindex`, or the field name `state`
+of a `Particle`; a name that does throws an `ArgumentError`.
 
 `species` is the table of particle species, each a [`Species`](@ref) with a charge and a mass, and
 `speciesindex` gives the species of each particle as an index into that table. The table is
@@ -51,26 +52,25 @@ wrote, from a group `path` of an HDF5 file or from the file at `fpath`. `h5save`
 index that is an integer or a unit range, and throws an `ArgumentError` for any other index.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
-    PART <: AbstractVector, VART <: NamedTuple, IND <: NamedTuple}
+    VART <: NamedTuple, IND <: NamedTuple}
     list::ST
     views::VT
     params::PT
-    particles::PART
     variables::VART
     indices::IND
     species::Vector{Species{T}}
     speciesindex::Vector{Int}
 
-    function ParticleList(list, views, params, particles, variables, indices, species,
-            speciesindex)
+    function ParticleList(list, views, params, variables, indices, species, speciesindex)
         _check_names(ParticleList, views, params)
+        _check_names(Particle, views, params)
         length(speciesindex) == size(list, 2) || throw(ArgumentError(
             "speciesindex has length $(length(speciesindex)), expected $(size(list, 2))"))
         all(in(eachindex(species)), speciesindex) || throw(ArgumentError(
             "speciesindex lies outside 1:$(length(species))"))
         new{eltype(list), typeof(list), typeof(views), typeof(params),
-            typeof(particles), typeof(variables), typeof(indices)}(
-            list, views, params, particles, variables, indices, species, speciesindex)
+            typeof(variables), typeof(indices)}(
+            list, views, params, variables, indices, species, speciesindex)
     end
 end
 
@@ -82,8 +82,6 @@ function ParticleList(
     sparameters = _sort_ntuple(parameters)
     views = map(idx_range -> view(list, idx_range, :), svariables)
     vars = map(v -> eachslice(v; dims = ndims(v)), views)
-    particles = [Particle(p; variables = svariables, parameters = sparameters)
-                 for p in eachcol(list)]
 
     if speciesindex === nothing
         length(species) > 1 && throw(ArgumentError(
@@ -93,7 +91,7 @@ function ParticleList(
         index = collect(Int, speciesindex)
     end
 
-    ParticleList(list, views, sparameters, particles, vars, svariables,
+    ParticleList(list, views, sparameters, vars, svariables,
         Species{eltype(list)}.(species), index)
 end
 
@@ -114,7 +112,7 @@ function ParticleList(x::AbstractVector{DT}, v::AbstractVector{DT}, w::AbstractV
     ParticleList(reshape(x, 1, :), reshape(v, 1, :), reshape(w, 1, :); kwargs...)
 end
 
-# `views`, `particles` and `variables` follow from `list`, `indices` and `params`.
+# `views` and `variables` follow from `list` and `indices`.
 function Base.:(==)(pl1::ParticleList{T1, ST1}, pl2::ParticleList{
         T2, ST2}) where {T1, T2, ST1, ST2}
     (
@@ -147,11 +145,13 @@ Base.eltype(::ParticleList{T}) where {T} = T
 # iteration yields `Particle`s, not elements of type `eltype`
 Base.IteratorEltype(::Type{<:ParticleList}) = Base.EltypeUnknown()
 
-Base.length(pl::ParticleList) = length(pl.particles)
+Base.length(pl::ParticleList) = size(pl.list, 2)
 
 Base.size(pl::ParticleList) = size(pl.list)
 
-Base.getindex(pl::ParticleList, i::Integer) = pl.particles[i]
+function Base.getindex(pl::ParticleList, i::Integer)
+    Particle(view(pl.list, :, i); variables = pl.indices, parameters = pl.params)
+end
 
 Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 
@@ -167,16 +167,19 @@ end
 
 Base.setindex!(pl::ParticleList, X, i, j) = setindex!(pl.list, X, i, j)
 
-Base.eachindex(pl::ParticleList) = eachindex(pl.particles)
+Base.eachindex(pl::ParticleList) = axes(pl.list, 2)
 
 """
     eachparticle(pl::ParticleList)
 
-Return the vector of the `Particle`s in `pl`. Each particle is a view into a column of `pl.list`.
+Return a lazy iterator over the `Particle`s in `pl`. Each particle is a view into a column of
+`pl.list`; `collect(eachparticle(pl))` gives them as a vector.
 """
-eachparticle(pl::ParticleList) = pl.particles
+eachparticle(pl::ParticleList) = (pl[i] for i in eachindex(pl))
 
-Base.iterate(pl::ParticleList, state...) = iterate(pl.particles, state...)
+function Base.iterate(pl::ParticleList, i = firstindex(pl.list, 2))
+    i > lastindex(pl.list, 2) ? nothing : (pl[i], i + 1)
+end
 
 """
     species(pl::ParticleList, i::Integer)

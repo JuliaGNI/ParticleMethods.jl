@@ -1,7 +1,7 @@
 
 # The property names of a `Particle` or a `ParticleList` of type `T`: its field names, the
 # variables and the parameters must all be distinct. `::Type{T}` makes the check specialise on `T`,
-# so that it folds away; untyped, it allocates 64 bytes for each particle of a list.
+# so that it folds away; untyped, it allocates 64 bytes on every `pl[i]` of a list.
 function _check_names(::Type{T}, views, params) where {T}
     (isdisjoint(fieldnames(T), keys(views)) && isdisjoint(fieldnames(T), keys(params)) &&
      isdisjoint(keys(views), keys(params))) || throw(ArgumentError(

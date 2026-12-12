@@ -5,11 +5,11 @@ using Test
 
 Random.seed!(1234)
 
-# eachparticle is exported and returns the particle vector
+# eachparticle is exported and iterates over the particles
 @testset "eachparticle is defined" begin
     pa = rand(6, 4)
     pl = ParticleList(pa; variables = (x = 1:3, v = 4:6))
-    @test eachparticle(pl) == pl.particles
+    @test collect(eachparticle(pl)) == [pl[i] for i in 1:4]
 end
 
 # hasproperty(::ParticleList, s) must test ParticleList's own fields,
@@ -39,7 +39,7 @@ end
 @testset "collect over a ParticleList yields its particles" begin
     pa = rand(6, 4)
     pl = ParticleList(pa; variables = (x = 1:3, v = 4:6))
-    @test collect(pl) == pl.particles
+    @test collect(pl) == [pl[i] for i in 1:4]
     @test eltype(pl) == Float64
 end
 
@@ -67,8 +67,8 @@ end
 @testset "scalar variable views match the particle views" begin
     pa = rand(7, 5)
     pl = ParticleList(pa; variables = (x = 1:3, v = 4:6, w = 7))
-    @test all(pl.variables.w[i] == pl.particles[i].w for i in axes(pa, 2))
-    @test all(pl.variables.x[i] == pl.particles[i].x for i in axes(pa, 2))
+    @test all(pl.variables.w[i] == pl[i].w for i in axes(pa, 2))
+    @test all(pl.variables.x[i] == pl[i].x for i in axes(pa, 2))
 end
 
 # pl[i] = p copies the state of p into column i; the particle of the list stays a view of it
@@ -107,22 +107,10 @@ end
     @test_throws msg ParticleList(zeros(3, 2); variables = (x = 1:3,), parameters = (x = 1,))
     @test_throws msg ParticleList(zeros(3, 2); variables = (list = 1:3,))
     @test_throws msg ParticleList(zeros(3, 2); parameters = (species = 1,))
-end
-
-# the name check of a particle folds away: a particle on a column of a list, with the names of
-# the list, allocates nothing, so building a list allocates no temporary per particle; names
-# given as literals fold in either case and would not see a check that does not
-include("../helpers/allocations.jl")
-function _column_particle(pl, i)
-    Particle(view(pl.list, :, i); variables = pl.indices,
-        parameters = pl.params)
-end
-@testset "a particle on a column allocates nothing" begin
-    pl = ParticleList(rand(6, 4); variables = (x = 1:3, v = 4:6), parameters = (a = 1,))
-    if Base.JLOptions().code_coverage == 0
-        @test allocations(_column_particle, pl, 2) == 0
-        @test allocations(_allocating, pl, 2) > 0
-    end
+    # `pl[i]` builds a `Particle`, so a list checks its names against those of a particle too,
+    # also when it holds no particle
+    @test_throws msg ParticleList(zeros(3, 2); variables = (state = 1:3,))
+    @test_throws msg ParticleList(zeros(3, 0); variables = (state = 1:3,))
 end
 
 # the keyword constructors infer their return type
