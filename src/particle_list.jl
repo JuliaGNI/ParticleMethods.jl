@@ -103,7 +103,8 @@ function ParticleList(::Type{DT}, np::Int, nd::Int; kwargs...) where {DT}
     ParticleList(zeros(DT, nd, np); kwargs...)
 end
 
-function ParticleList(x::AbstractMatrix{DT}, v::AbstractMatrix{DT}, w::AbstractMatrix{DT};
+function ParticleList(
+        x::AbstractVecOrMat{DT}, v::AbstractVecOrMat{DT}, w::AbstractVecOrMat{DT};
         kwargs...) where {DT}
     nx, nv, nw = size(x, 1), size(v, 1), size(w, 1)
     vars = (x = 1:nx, v = (nx + 1):(nx + nv), z = 1:(nx + nv),
@@ -160,9 +161,13 @@ end
 Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 
 # Broadcasting copies a source that may overlap the column before it writes, so `pl[i] = pl[i]`,
-# whose source is the column itself, skips the assignment.
+# whose source is the column itself, skips the assignment. It also repeats a source of length
+# one, so the lengths are checked first.
 function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
     state = pl[i].state
+    length(p.state) == length(state) || throw(DimensionMismatch(
+        "a particle with $(length(p.state)) components cannot be assigned to a list with " *
+        "$(length(state))"))
     p.state === state || (state .= p.state)
     return pl
 end

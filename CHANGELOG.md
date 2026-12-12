@@ -51,7 +51,8 @@ makes it worth keeping.
 - **`pl[i] = p` copies the state of the particle `p` into column `i` of the list.** It replaced the
   element `i` of the particle vector instead, so `pl.list` kept the old column while `pl[i]` read
   the state of `p`, which could be a column of another list; a particle whose state is not a
-  column view threw a `MethodError`. `pl[i] = p` now returns `pl`.
+  column view threw a `MethodError`. `pl[i] = p` now returns `pl`, and throws a
+  `DimensionMismatch` for a particle with another number of components.
 - **`h5save` throws an `ArgumentError` for a variable index that is not an integer or a unit
   range**, before it writes anything. It wrote the first and the last index only, so a variable
   `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a different variable with no error.

@@ -91,7 +91,18 @@ end
     sq = ParticleList(reshape(collect(1.0:9.0), 3, 3); variables = (x = 1:3,))
     sq[3] = Particle(view(sq.list, 1, :); variables = (x = 1:3,))
     @test sq.list[:, 3] == [1, 4, 7]
-    @test_throws r"^DimensionMismatch: array could not be broadcast to match destination" sq[1] = Particle(zeros(2))
+    # a state of another length throws, also one of length one, which a broadcast would repeat
+    msg = r"^DimensionMismatch: a particle with \d+ components cannot be assigned to a list"
+    @test_throws msg sq[1] = Particle(zeros(2))
+    @test_throws msg sq[1] = Particle([7.0])
+    @test sq.list[:, 1] == 1:3
+end
+
+# the stacking constructor takes a vector for a component of one row
+@testset "the stacking constructor mixes vectors and matrices" begin
+    pl = ParticleList(ones(2, 1), 2ones(2, 1), [3.0])
+    @test pl.list == reshape([1, 1, 2, 2, 3], 5, 1)
+    @test pl.indices == (v = 3:4, w = 5:5, x = 1:2, z = 1:4)
 end
 
 # every integer type indexes a particle, and a single non-integer index is no linear index into
