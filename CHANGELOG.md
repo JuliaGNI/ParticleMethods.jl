@@ -21,8 +21,9 @@ makes it worth keeping.
   field `particles` and its type parameter are gone, so `pl.particles` throws, and
   `eachparticle(pl)` returns a lazy iterator; `collect(eachparticle(pl))` gives the vector. The
   field-wise constructor takes seven arguments, without `particles`. A variable or parameter may
-  now be named `particles`, but not `state`, the field name of a `Particle`. For a `7 × 10⁶`
-  `Float64` list with four variables, measured on commit `fff0a17` and on this release with one
+  now be named `particles`, but not `state`, the field name of a `Particle`. For
+  `ParticleList(rand(7, 10^6); variables = (x = 1:3, v = 4:6, z = 1:6, w = 7),
+  parameters = (a = 1, b = 1.0))`, measured on commit `fff0a17` and on this release with one
   script, minimum of five runs:
 
   | | `fff0a17` | this release |

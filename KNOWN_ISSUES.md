@@ -2,7 +2,7 @@
 
 ### K1 · `ChargeWeights` and `chargeweights` are exported API with no caller.
 
-- **location:** `src/particle_list.jl:199`
+- **location:** `src/particle_list.jl` `struct ChargeWeights`
 - **evidence:** No code in this package or in its dependents calls `chargeweights`. The type and
   the function add about 40 lines of source and about 46 lines of tests. A deposit that weights
   each particle by its charge can write `charge(pl, i) * pl.list[wrow, i]` inline: at `np = 10⁶`

@@ -86,6 +86,12 @@ end
     pl[2] = Particle(collect(1.0:6.0); variables = vars)
     @test pl.list[:, 2] == 1:6
     @test pl.x[:, 2] == 1:3
+
+    # a source that overlaps the column without being it: a row of the same list
+    sq = ParticleList(reshape(collect(1.0:9.0), 3, 3); variables = (x = 1:3,))
+    sq[3] = Particle(view(sq.list, 1, :); variables = (x = 1:3,))
+    @test sq.list[:, 3] == [1, 4, 7]
+    @test_throws r"^DimensionMismatch: array could not be broadcast to match destination" sq[1] = Particle(zeros(2))
 end
 
 # every integer type indexes a particle, and a single non-integer index is no linear index into

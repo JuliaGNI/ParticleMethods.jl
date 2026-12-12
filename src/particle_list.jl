@@ -155,13 +155,11 @@ end
 
 Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 
-# An element loop: `copyto!` and broadcasting first copy a source that shares the parent of the
-# list, and a column is either the same as another or disjoint from it, so no copy is needed.
+# Broadcasting copies a source that may overlap the column before it writes, so `pl[i] = pl[i]`,
+# whose source is the column itself, skips the assignment.
 function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
     state = pl[i].state
-    for k in eachindex(state, p.state)
-        state[k] = p.state[k]
-    end
+    p.state === state || (state .= p.state)
     return pl
 end
 
