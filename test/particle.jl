@@ -19,12 +19,13 @@ p2 = Particle(eltype(ps), length(ps); variables = vars, parameters = params)
 @test p1.params == p2.params == params
 @test p1.params === p2.params === params
 
-# test assertions
-@test_throws AssertionError Particle(ps; variables = (z = 1:6, w = 7), parameters = (
+# test the name checks
+msg = r"^ArgumentError: the names of the variables and the parameters must be distinct"
+@test_throws msg Particle(ps; variables = (z = 1:6, w = 7), parameters = (
     a = 1, z = 2))
-@test_throws AssertionError Particle(ps; variables = (z = 1:6, state = 7), parameters = (
+@test_throws msg Particle(ps; variables = (z = 1:6, state = 7), parameters = (
     a = 1, b = 2))
-@test_throws AssertionError Particle(ps; variables = (z = 1:6, w = 7), parameters = (
+@test_throws msg Particle(ps; variables = (z = 1:6, w = 7), parameters = (
     a = 1, state = 2))
 
 # test getproperty

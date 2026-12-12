@@ -27,3 +27,28 @@
   extension checks the length instead and says why at `ext/VlasovMethodsMakieExt.jl:21-22`.
 - **kind:** defect
 - **found:** PR #20
+
+### K3 · `ParticleList` stores one `Particle` per column, at five times the memory of the list.
+
+- **location:** `src/particle_list.jl` `particles = [Particle(p; variables = svariables`
+- **evidence:** For a `7 × 10⁶` `Float64` list with four variables and two parameters,
+  `Base.summarysize` gives 53.4 MiB for `list` and 282.3 MiB for the field `particles`, and the
+  constructor allocates 236.5 MiB. A loop that reads `p.x[1]` over the stored particles takes
+  16.5 ms; the same loop over particles built on demand,
+  `Particle(view(pl.list, :, i); variables = pl.indices, parameters = pl.params)`, takes 0.54 ms
+  and allocates nothing (minimum of five runs, Julia 1.13.5, one process). No dependent reads
+  `pl.particles`, `eachparticle` or `pl[i]`: VlasovMethods uses `pl.list` and the variable views.
+  Building the particles on demand removes the field `particles`, so `pl.particles` and
+  `eachparticle(pl) === pl.particles` change, a breaking change.
+- **kind:** defect
+- **found:** 2026-12-13
+
+### K4 · `h5save` into a group that already holds a list throws.
+
+- **location:** `src/particle_list.jl` `function h5save(`
+- **evidence:** `_create_group` reuses an existing group, but writing a dataset that exists
+  throws: `h5open(f, "w") do io; h5save(io, pl); h5save(io, pl); end` raises an
+  `ErrorException` from HDF5. Whether a second save replaces the list or refuses with an
+  `ArgumentError` is not decided.
+- **kind:** defect
+- **found:** 2026-12-13

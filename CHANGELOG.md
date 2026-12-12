@@ -12,6 +12,45 @@ record of that history is `git log` and the tags. It is named as a gap rather th
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
+## [Unreleased]
+
+### Bug Fixes
+
+- **`pl[i] = p` copies the state of the particle `p` into column `i` of the list.** It replaced the
+  element `i` of the particle vector instead, so `pl.list` kept the old column while `pl[i]` read
+  the state of `p`, which could be a column of another list; a particle whose state is not a
+  column view threw a `MethodError`. `pl[i] = p` now returns `pl`, not the particle vector.
+- **`h5save` throws an `ArgumentError` for a variable index that is not an integer or a unit
+  range**, before it writes anything. It wrote the first and the last index only, so a variable
+  `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a different variable with no error.
+- **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
+  parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
+  The list now stores its parameters in name order, as it already stored its variables.
+- **Every integer type indexes a particle.** `pl[Int32(2)]` returned the matrix element
+  `pl.list[2]`, not the particle `pl[2]`.
+
+### Changed
+
+- **A single index other than an integer throws a `MethodError`**, and two indices index `pl.list`.
+  `pl[2:3]` and `pl[2:3] = v` indexed `pl.list` linearly, while `pl[2]` is a particle.
+- **A variable or parameter name that repeats another name or a field name throws an
+  `ArgumentError`**, from `Particle` and from `ParticleList`. It was an `@assert`, which a
+  build may disable.
+- **The keyword constructors of `ParticleList` infer their return type.** The variables were sorted
+  by name at run time, so `ParticleList(z; variables = …)`, `ParticleList(DT, np, nd; …)` and
+  `ParticleList(x, v, w)` inferred a `UnionAll`. The order now comes from the type of the
+  `NamedTuple`.
+- **`==` on two lists compares `list`, `indices`, `params`, `species` and `speciesindex`**, the
+  fields that determine the others. For a `7 × 10⁶` list it takes 2.0 ms instead of 83.3 ms
+  (minimum of five runs; the baseline is commit `fff0a17`).
+- **`ParticleMethods` imports the three HDF5 names it uses** instead of all names that HDF5
+  exports.
+
+The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
+of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The test that a
+particle on a column of a list allocates nothing guards the name check, which allocates 64 bytes
+per particle when it does not specialise on the type.
+
 ## [0.2.0] — 2026-11-14
 
 ### New Features

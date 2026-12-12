@@ -1,11 +1,20 @@
 
+# The bounds that `h5save` writes for a variable index, and the index that they give back.
+_index_bounds(i::Integer) = [i]
+_index_bounds(r::AbstractUnitRange) = [first(r), last(r)]
+function _index_bounds(i)
+    throw(ArgumentError(
+        "h5save writes a variable index as an integer or a unit range, got $i"))
+end
+
 function _bounds_to_indices(indices)
     length(indices) == 1 ? indices[begin] : indices[begin]:indices[end]
 end
 
-_sort_names(::NamedTuple{N, T}) where {N, T} = Tuple(sort([N...]))
-
-_sort_ntuple(nt::NamedTuple) = NamedTuple{_sort_names(nt)}(nt)
+# `nt` with its names in sorted order. The order comes from the type, so the result infers.
+@generated function _sort_ntuple(nt::NamedTuple{N}) where {N}
+    :(NamedTuple{$(Tuple(sort(collect(N))))}(nt))
+end
 
 """
     ParticleList(list::AbstractMatrix; variables = NamedTuple(), parameters = NamedTuple(),
@@ -18,13 +27,15 @@ _sort_ntuple(nt::NamedTuple) = NamedTuple{_sort_names(nt)}(nt)
     ParticleList(fpath::AbstractString, path = "/")
 
 A list of particles, stored as the columns of the matrix `list`. Each column is the state of one
-particle, and `pl[i]` is that particle as a [`Particle`](@ref).
+particle, and `pl[i]` is that particle as a [`Particle`](@ref). `pl[i] = p` copies the state of
+the particle `p` into that column, and `pl[i, j]` indexes `list`.
 
 `variables` maps names to row indices or row ranges of `list`, and `parameters` maps names to
-values. Each name is a property of the list: `pl.x` is a view into the rows of a variable `x` for
-all particles, and the stored value for a parameter. The names must not repeat each other or the
-field names `list`, `views`, `params`, `particles`, `variables`, `indices`, `species` and
-`speciesindex`.
+values; the list stores both in the order of their names. Each name is a property of the list:
+`pl.x` is a view into the rows of a variable `x` for all particles, and the stored value for a
+parameter. The names must not repeat each other or the field names `list`, `views`, `params`,
+`particles`, `variables`, `indices`, `species` and `speciesindex`; a name that does throws an
+`ArgumentError`.
 
 `species` is the table of particle species, each a [`Species`](@ref) with a charge and a mass, and
 `speciesindex` gives the species of each particle as an index into that table. The table is
@@ -36,7 +47,8 @@ with every index in `1:length(species)`.
 The second form makes a zero list of element type `DT` with `np` particles of `nd` components.
 The third form stacks positions `x`, velocities `v` and weights `w`, and defines the variables
 `x`, `v`, `z` (positions and velocities) and `w`. The last two forms read a list that `h5save`
-wrote, from a group `path` of an HDF5 file or from the file at `fpath`.
+wrote, from a group `path` of an HDF5 file or from the file at `fpath`. `h5save` writes a variable
+index that is an integer or a unit range, and throws an `ArgumentError` for any other index.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
     PART <: AbstractVector, VART <: NamedTuple, IND <: NamedTuple}
@@ -51,9 +63,7 @@ struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTup
 
     function ParticleList(list, views, params, particles, variables, indices, species,
             speciesindex)
-        @assert isdisjoint(fieldnames(ParticleList), keys(views))
-        @assert isdisjoint(fieldnames(ParticleList), keys(params))
-        @assert isdisjoint(keys(views), keys(params))
+        _check_names(ParticleList, views, params)
         length(speciesindex) == size(list, 2) || throw(ArgumentError(
             "speciesindex has length $(length(speciesindex)), expected $(size(list, 2))"))
         all(in(eachindex(species)), speciesindex) || throw(ArgumentError(
@@ -69,9 +79,10 @@ function ParticleList(
         species = [Species(:default, one(eltype(list)), one(eltype(list)))],
         speciesindex = nothing)
     svariables = _sort_ntuple(variables)
+    sparameters = _sort_ntuple(parameters)
     views = map(idx_range -> view(list, idx_range, :), svariables)
     vars = map(v -> eachslice(v; dims = ndims(v)), views)
-    particles = [Particle(p; variables = svariables, parameters = parameters)
+    particles = [Particle(p; variables = svariables, parameters = sparameters)
                  for p in eachcol(list)]
 
     if speciesindex === nothing
@@ -82,40 +93,35 @@ function ParticleList(
         index = collect(Int, speciesindex)
     end
 
-    ParticleList(list, views, parameters, particles, vars, svariables,
+    ParticleList(list, views, sparameters, particles, vars, svariables,
         Species{eltype(list)}.(species), index)
 end
 
-function ParticleList(DT::DataType, np::Int, nd::Int; kwargs...)
+function ParticleList(::Type{DT}, np::Int, nd::Int; kwargs...) where {DT}
     ParticleList(zeros(DT, nd, np); kwargs...)
 end
 
-function ParticleList(x::AbstractArray{DT}, v::AbstractArray{DT}, w::AbstractArray{DT}; kwargs...) where {DT}
-    vars = (
-        x = 1:size(x, 1),
-        v = (size(x, 1) + 1):(size(x, 1) + size(v, 1)),
-        z = 1:(size(x, 1) + size(v, 1)),
-        w = (size(x, 1) + size(v, 1) + 1):(size(x, 1) + size(v, 1) + size(w, 1))
-    )
+function ParticleList(x::AbstractMatrix{DT}, v::AbstractMatrix{DT}, w::AbstractMatrix{DT};
+        kwargs...) where {DT}
+    nx, nv, nw = size(x, 1), size(v, 1), size(w, 1)
+    vars = (x = 1:nx, v = (nx + 1):(nx + nv), z = 1:(nx + nv),
+        w = (nx + nv + 1):(nx + nv + nw))
     ParticleList(vcat(x, v, w); variables = vars, kwargs...)
 end
 
-function ParticleList(x::AbstractVector{DT}, v::AbstractVector{DT}, w::AbstractVector{DT}; kwargs...) where {DT}
-    ParticleList(
-        reshape(x, (1, length(x))), reshape(v, (1, length(v))), reshape(w, (
-            1, length(w))); kwargs...)
+function ParticleList(x::AbstractVector{DT}, v::AbstractVector{DT}, w::AbstractVector{DT};
+        kwargs...) where {DT}
+    ParticleList(reshape(x, 1, :), reshape(v, 1, :), reshape(w, 1, :); kwargs...)
 end
 
+# `views`, `particles` and `variables` follow from `list`, `indices` and `params`.
 function Base.:(==)(pl1::ParticleList{T1, ST1}, pl2::ParticleList{
         T2, ST2}) where {T1, T2, ST1, ST2}
     (
         T1 == T2 && ST1 == ST2
         && pl1.list == pl2.list
-        && pl1.views == pl2.views
-        && pl1.params == pl2.params
-        && pl1.particles == pl2.particles
-        && pl1.variables == pl2.variables
         && pl1.indices == pl2.indices
+        && pl1.params == pl2.params
         && pl1.species == pl2.species
         && pl1.speciesindex == pl2.speciesindex)
 end
@@ -145,17 +151,21 @@ Base.length(pl::ParticleList) = length(pl.particles)
 
 Base.size(pl::ParticleList) = size(pl.list)
 
-Base.getindex(pl::ParticleList, i::Int) = getindex(pl.particles, i)
+Base.getindex(pl::ParticleList, i::Integer) = pl.particles[i]
 
-Base.getindex(pl::ParticleList, I::Vararg{Int}) = getindex(pl.list, I...)
+Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 
-Base.getindex(pl::ParticleList, I...) = getindex(pl.list, I...)
+# An element loop: `copyto!` and broadcasting first copy a source that shares the parent of the
+# list, and a column is either the same as another or disjoint from it, so no copy is needed.
+function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
+    state = pl[i].state
+    for k in eachindex(state, p.state)
+        state[k] = p.state[k]
+    end
+    return pl
+end
 
-Base.setindex!(pl::ParticleList, v, i::Int) = setindex!(pl.particles, v, i)
-
-Base.setindex!(pl::ParticleList, v, I::Vararg{Int}) = setindex!(pl.list, v, I...)
-
-Base.setindex!(pl::ParticleList, X, I...) = setindex!(pl.list, X, I...)
+Base.setindex!(pl::ParticleList, X, i, j) = setindex!(pl.list, X, i, j)
 
 Base.eachindex(pl::ParticleList) = eachindex(pl.particles)
 
@@ -229,15 +239,10 @@ function ParticleList(h5::H5DataStore, path::AbstractString = "/")
     particles = read(group["particles"])
 
     vars = group["variables"]
-    vinds = Symbol.(keys(vars))
-    vvals = (_bounds_to_indices(read(vars[key])) for key in keys(vars))
-    variables = NamedTuple{Tuple(vinds)}(Tuple(vvals))
+    variables = (; (Symbol(k) => _bounds_to_indices(read(vars[k])) for k in keys(vars))...)
 
     pgroup = group["parameters"]
-    paramkeys = Tuple(Symbol.(keys(pgroup)))
-    paramvals = Tuple(read(pgroup[key]) for key in keys(pgroup))
-
-    params = NamedTuple{paramkeys}(paramvals)
+    params = (; (Symbol(k) => read(pgroup[k]) for k in keys(pgroup))...)
 
     skwargs = if haskey(group, "species")
         s = group["species"]
@@ -257,14 +262,15 @@ function ParticleList(fpath::AbstractString, path::AbstractString = "/")
 end
 
 function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
+    bounds = map(_index_bounds, p.indices)
+
     group = _create_group(h5, path)
 
     vars = _create_group(group, "variables")
     params = _create_group(group, "parameters")
 
-    for key in keys(p.indices)
-        inds = p.indices[key]
-        vars[string(key)] = inds isa Integer ? [inds] : [inds[begin], inds[end]]
+    for key in keys(bounds)
+        vars[string(key)] = bounds[key]
     end
 
     for key in keys(p.params)
@@ -283,5 +289,3 @@ end
 function h5load(::Type{ParticleList}, h5::H5DataStore; path::AbstractString = "/")
     ParticleList(h5, path)
 end
-
-# Base.length(pl::ParticleList) = length(pl.w)

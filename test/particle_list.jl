@@ -22,12 +22,13 @@ l2 = ParticleList(eltype(pa), np, nd; variables = vars)
 @test l1.params == l2.params
 @test l1.params === l2.params
 
-# test assertions
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
+# test the name checks
+msg = r"^ArgumentError: the names of the variables and the parameters must be distinct"
+@test_throws msg ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
     a = 1, x = 2))
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, list = 4:6), parameters = (
+@test_throws msg ParticleList(pa; variables = (x = 1:3, list = 4:6), parameters = (
     a = 1, b = 2))
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
+@test_throws msg ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
     a = 1, list = 2))
 
 # test getproperty
@@ -376,7 +377,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     # scalar indexing, scalar assignment and column assignment
     @test @inferred(_getparticle(pl, 2)) == p
     @test @inferred(_getelement(pl, 3, 2)) === z[3, 2]
-    @test @inferred(_setparticle!(pl, p, 2)) === pl.particles
+    @test @inferred(_setparticle!(pl, p, 2)) === pl
     @test @inferred(_setelement!(pl, T(7), 3, 2)) === z
     @test z[3, 2] === T(7)
     @test @inferred(_setcolumn!(pl, X, 2)) === z
