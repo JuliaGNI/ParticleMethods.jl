@@ -193,3 +193,37 @@ end
         end
     end
 end
+
+# a second h5save into one group replaces the list there, with other variables, parameters,
+# species and size, and keeps whatever else the group holds
+@testset "a second h5save replaces the list" begin
+    mktempdir() do dir
+        h5file = joinpath(dir, "twice.h5")
+        first = ParticleList(rand(6, 3); variables = (x = 1:3, v = 4:6), parameters = (a = 1,))
+        second = ParticleList(
+            rand(4, 5); variables = (x = 1:2, w = 4), parameters = (b = 2.0,),
+            species = [Species(:e, -1, 0.5), Species(:i, 1, 4.0)],
+            speciesindex = [1, 2, 2, 1, 2])
+        for path in ("/", "/run")
+            h5open(h5file, "w") do file
+                path == "/" || create_group(file, path)
+                file[path]["notes"] = [1, 2, 3]
+                ParticleMethods.h5save(file, first; path = path)
+                ParticleMethods.h5save(file, second; path = path)
+            end
+            @test ParticleList(h5file, path) == second
+            @test h5open(file -> read(file[path]["notes"]), h5file, "r") == [1, 2, 3]
+        end
+    end
+end
+
+# the property names are the variables, the parameters and the fields
+@testset "propertynames lists the variables and the parameters" begin
+    pl = ParticleList(rand(6, 2); variables = (x = 1:3, v = 4:6), parameters = (a = 1,))
+    @test propertynames(pl) ==
+          (
+        :v, :x, :a, :list, :views, :params, :variables, :indices, :species, :speciesindex)
+    @test propertynames(pl[1]) == (:v, :x, :a, :state, :views, :params)
+    @test all(s -> hasproperty(pl, s), propertynames(pl))
+    @test all(s -> hasproperty(pl[1], s), propertynames(pl[1]))
+end

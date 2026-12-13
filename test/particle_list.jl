@@ -83,13 +83,13 @@ for p in pl
 end
 
 # test HDF5 methods
-h5file = "temp.h5"
-
-h5open(h5file, "w") do file
-    ParticleMethods.h5save(file, pl)
+plh5 = mktempdir() do dir
+    h5file = joinpath(dir, "particles.h5")
+    h5open(h5file, "w") do file
+        ParticleMethods.h5save(file, pl)
+    end
+    ParticleList(h5file)
 end
-
-plh5 = ParticleList(h5file)
 
 @test plh5.indices == pl.indices
 @test plh5.params == pl.params
@@ -169,18 +169,20 @@ _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
         speciesindex = Int32.(speciesindex)).speciesindex isa Vector{Int}
 
     # construction throws in four cases; the range is checked on both sides
-    @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
-        speciesindex = [1, 2, 1, 2])
+    @test_throws r"^ArgumentError: speciesindex has length 4, expected 5" ParticleList(z;
+        variables = vars, species = specieslist, speciesindex = [1, 2, 1, 2])
     # a range is immutable and stored as given; it must be indexed from 1, as the accessors read
     # `speciesindex[i]`
     @test_throws r"^ArgumentError: speciesindex is indexed from 2, expected 1" ParticleList(
         z[:, 1:1]; variables = vars, species = specieslist,
         speciesindex = Base.IdentityUnitRange(2:2))
-    @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
+    outside = r"^ArgumentError: speciesindex lies outside 1:2$"
+    @test_throws outside ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 3, 1, 2])
-    @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
+    @test_throws outside ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 1, 2, 0])
-    @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist)
+    @test_throws r"^ArgumentError: a ParticleList with 2 species needs an explicit speciesindex" ParticleList(
+        z; variables = vars, species = specieslist)
 
     # equality compares the species table and the index
     @test ParticleList(z; variables = vars, species = specieslist,
@@ -209,7 +211,8 @@ _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
     @test_throws r"^CanonicalIndexError: setindex! not defined" pld.speciesindex[1] = 2
 
     # an empty species table with np ≥ 1 throws through the out-of-range check
-    @test_throws ArgumentError ParticleList(z; variables = vars, species = Species[])
+    @test_throws r"^ArgumentError: speciesindex lies outside 1:0$" ParticleList(z;
+        variables = vars, species = Species[])
 
     # an empty list builds, with and without a species
     z0 = rand(T, nd, 0)
@@ -218,8 +221,8 @@ _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
 
     # the conversion to the list's element type re-checks the mass
     if T === Float32
-        @test_throws ArgumentError ParticleList(z; variables = vars,
-            species = [Species(:n, 1.0, 1e-50)],
+        @test_throws r"^ArgumentError: the mass of species n must be positive, got 0.0" ParticleList(
+            z; variables = vars, species = [Species(:n, 1.0, 1e-50)],
             speciesindex = ones(Int, np))
     end
 end
@@ -245,7 +248,7 @@ end
         @test allocations(_chargeweight, pl, 1) == 0
         @test allocations(_allocating, pl, 1) > 0
     end
-    @test_throws BoundsError cw[2, 1]
+    @test_throws r"^BoundsError: attempt to access 1×5 .*ChargeWeights.* at index \[2, 1\]$" cw[2, 1]
 
     # a scalar `w` row and a one-row range agree, on one matrix
     z = vcat(x', v', w')
@@ -258,10 +261,11 @@ end
 
     # `w` spanning two rows, and a list without `w`
     z4 = vcat(x', v', w', w')
-    @test_throws ArgumentError chargeweights(ParticleList(z4;
-        variables = (x = 1, v = 2, w = 3:4), species = specieslist, speciesindex = speciesindex))
-    @test_throws ArgumentError chargeweights(ParticleList(z; variables = (x = 1, v = 2),
+    @test_throws r"^ArgumentError: the variable w of the ParticleList spans 2 rows, expected one" chargeweights(ParticleList(
+        z4; variables = (x = 1, v = 2, w = 3:4),
         species = specieslist, speciesindex = speciesindex))
+    @test_throws r"^ArgumentError: the ParticleList has no variable w$" chargeweights(ParticleList(
+        z; variables = (x = 1, v = 2), species = specieslist, speciesindex = speciesindex))
 
     # the deposit weights each particle by q·w, onto its nearest grid point
     grid = [0.5, 1.5]

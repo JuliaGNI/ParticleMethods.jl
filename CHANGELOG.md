@@ -75,6 +75,13 @@ makes it worth keeping.
   The list now stores its parameters in name order, as it already stored its variables.
 - **Every integer type indexes a particle.** `pl[Int32(2)]` returned the matrix element
   `pl.list[2]`, not the particle `pl[2]`.
+- **A second `h5save` into one group replaces the list there** (K4). It threw an `ErrorException`
+  from HDF5, because a dataset of the first list already existed. `h5save` now deletes the objects
+  `particles`, `variables`, `parameters` and `species` of the group before it writes, so a list
+  with other variables or another size replaces the first one; any other object of the group is
+  kept.
+- **`chargeweights` throws its own `ArgumentError` when `w` spans more than one row**, as its
+  docstring says. The error came from `only`, with a message that named no variable.
 
 ### Changed
 
@@ -90,8 +97,16 @@ makes it worth keeping.
 - **`==` on two lists compares `list`, `indices`, `params`, `species` and `speciesindex`**, the
   fields that determine the others, instead of every particle and view as well; the table above
   gives the time.
-- **`ParticleMethods` imports the three HDF5 names it uses** instead of all names that HDF5
+- **`ParticleMethods` imports the four HDF5 names it uses** instead of all names that HDF5
   exports.
+- **`propertynames` of a `Particle` and of a `ParticleList` lists the variables and the
+  parameters**, then the fields. It listed the fields only, although every variable and parameter
+  is a property.
+- **`h5save` and `h5load` have docstrings**, and the `ParticleList` docstring says how the stacking
+  constructor reads a vector: as a row of particles when `x`, `v` and `w` are all vectors, and as
+  the column of a single particle beside matrices.
+- **K1 is closed as a decision:** `ChargeWeights` and `chargeweights` stay, for the deposit that
+  weights each particle by the charge of its species.
 
 The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
 of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
