@@ -320,8 +320,8 @@ when `h5` is a group. The list takes the objects `particles`, `variables`, `para
 kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back.
 
 A list saved before is deleted before the new list is written, so a write that fails partway, for
-example on a full disk, leaves the group with neither list. HDF5 does not reuse the space of the
-deleted objects, so each further save into one file makes the file larger.
+example on a full disk, leaves the group with neither list. Deleting the old list does not shrink
+the file, and HDF5 need not reuse its space, so repeated saves into one file can make it larger.
 
 A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
