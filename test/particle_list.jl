@@ -169,8 +169,8 @@ end
     # ... so construction allocates nothing per particle, where a copy of the index would add
     # 8000 bytes between 1000 and 2000 particles
     if Base.JLOptions().code_coverage == 0
-        @test abs(allocations(_indexedlist, rand(T, nd, 2000), tbl, rand(1:2, 2000)) -
-                  allocations(_indexedlist, rand(T, nd, 1000), tbl, rand(1:2, 1000))) <= 64
+        @test abs(allocations(_indexedlist, zeros(T, nd, 2000), tbl, rand(1:2, 2000)) -
+                  allocations(_indexedlist, zeros(T, nd, 1000), tbl, rand(1:2, 1000))) <= 64
     end
 
     # construction throws in four cases; the range is checked on both sides
@@ -202,8 +202,8 @@ end
     # ... and stores no index per particle: a list of 2000 particles allocates what one of 1000
     # does, where a stored index would add 8000 bytes
     if Base.JLOptions().code_coverage == 0
-        @test abs(allocations(_defaultlist, rand(T, nd, 2000)) -
-                  allocations(_defaultlist, rand(T, nd, 1000))) <= 64
+        @test abs(allocations(_defaultlist, zeros(T, nd, 2000)) -
+                  allocations(_defaultlist, zeros(T, nd, 1000))) <= 64
     end
     @test charge(pld, 1) == one(T)
     @test mass(pld, 1) == one(T)

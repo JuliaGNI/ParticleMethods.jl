@@ -53,9 +53,12 @@ makes it worth keeping.
   the state of `p`, which could be a column of another list; a particle whose state is not a
   column view threw a `MethodError`. `pl[i] = p` now returns `pl`, and throws a
   `DimensionMismatch` for a particle with another number of components.
-- **`h5save` throws an `ArgumentError` for a variable index that is not an integer or a unit
-  range**, before it writes anything. It wrote the first and the last index only, so a variable
-  `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a different variable with no error.
+- **`h5save` throws an `ArgumentError` for a variable index that is not an integer, a unit range
+  or a vector of consecutive integers**, before it writes anything. It wrote the first and the
+  last index only, so a variable `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a
+  different variable with no error. A vector of consecutive integers such as `x = [1, 2, 3]` is
+  still written, as its first and last index, and reads back as the unit range `1:3`; the list
+  read back is `==` the original.
 - **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
   parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
   The list now stores its parameters in name order, as it already stored its variables.

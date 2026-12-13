@@ -154,6 +154,12 @@ end
         h5open(file -> ParticleMethods.h5save(file, pl), h5file, "w")
         @test ParticleList(h5file) == pl
 
+        # a vector of consecutive integers reads back as the unit range that it equals
+        pl = ParticleList(rand(6, 3); variables = (x = [1, 2, 3], v = 4:6))
+        h5open(file -> ParticleMethods.h5save(file, pl), h5file, "w")
+        @test ParticleList(h5file).indices === (v = 4:6, x = 1:3)
+        @test ParticleList(h5file) == pl
+
         # nothing is written before the check throws
         msg = r"^ArgumentError: h5save writes a variable index as an integer or a unit range"
         for vars in ((x = 1:2:5, v = 2:2:6), (x = [1, 4], v = 2:3))

@@ -1,8 +1,11 @@
 
-# The bounds that `h5save` writes for a variable index, and the index that they give back.
+# The bounds that `h5save` writes for a variable index, and the index that they give back. A vector
+# of consecutive integers is written as the unit range that it equals.
 _index_bounds(i::Integer) = [i]
 _index_bounds(r::AbstractUnitRange) = [first(r), last(r)]
 function _index_bounds(i)
+    i isa AbstractVector{<:Integer} && !isempty(i) && i == first(i):last(i) &&
+        return [first(i), last(i)]
     throw(ArgumentError(
         "h5save writes a variable index as an integer or a unit range, got $i"))
 end
@@ -50,7 +53,8 @@ The second form makes a zero list of element type `DT` with `np` particles of `n
 The third form stacks positions `x`, velocities `v` and weights `w`, and defines the variables
 `x`, `v`, `z` (positions and velocities) and `w`. The last two forms read a list that `h5save`
 wrote, from a group `path` of an HDF5 file or from the file at `fpath`. `h5save` writes a variable
-index that is an integer or a unit range, and throws an `ArgumentError` for any other index.
+index that is an integer, a unit range or a vector of consecutive integers, which reads back as a
+unit range, and throws an `ArgumentError` for any other index.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
     VART <: NamedTuple, IND <: NamedTuple, SIT <: AbstractVector{Int}}
