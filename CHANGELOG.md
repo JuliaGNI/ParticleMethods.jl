@@ -49,6 +49,21 @@ makes it worth keeping.
   index), so a later write to the caller's vectors does not change the list. An explicit index
   costs 8 bytes per particle, 8480, 16672 and 33056 bytes at the three sizes. The accessors
   `charge`, `mass`, `species` and `chargeweights` run as fast as before.
+- **`h5save` and `h5load` are methods of GeometricBase's generics**, so one function saves and
+  loads every type of the packages that build on GeometricBase. ParticleMethods depends on
+  GeometricBase 0.15 and no longer defines functions of these names; `ParticleMethods.h5save` is
+  `GeometricBase.h5save`, and the same holds for `h5load`. GeometricBase's HDF5 extension adds the
+  file-path forms: `h5save(fpath, pl; mode = "w", path = "/")` opens the file and saves the list,
+  and `h5load(ParticleList, fpath; path = "/")` reads it.
+- **A second `h5save` into a group that holds a list throws an `ArgumentError` unless it passes
+  `overwrite = true`**, so a save does not replace data by accident. The group holds a list when it
+  holds one or more of the objects `particles`, `variables`, `parameters` and `species`; the check
+  runs before anything is written or deleted, so a refused save leaves the file as it was. A group
+  that holds other objects only takes a list without the keyword. With `overwrite = true` the save
+  replaces the list as the bug fix of K4 below describes. `overwrite` takes a `Bool` only.
+- **A file written by ParticleMethods 0.2.0 loads unchanged.** The test fixture
+  `test/fixtures/particle_list_v0.2.0.h5` was written by the `h5save` of tag `v0.2.0`, and
+  `test/fixtures/README.md` gives its list and the commands that wrote it.
 
 ### Bug Fixes
 
