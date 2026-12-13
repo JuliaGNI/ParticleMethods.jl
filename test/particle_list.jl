@@ -397,13 +397,17 @@ end
             @test_throws refuses("/a") ParticleMethods.h5save(file, pl2; path = "/a")
             @test ParticleList(file, "/a") == pl1
 
-            # one remaining object of a list is enough to refuse
-            ParticleMethods.h5save(file, pl1; path = "/b")
-            for name in ("particles", "variables", "parameters")
-                HDF5.delete_object(file["b"], name)
+            # each one remaining object of a list is enough to refuse
+            objects = ("particles", "variables", "parameters", "species")
+            for keep in objects
+                g = "/b_$keep"
+                ParticleMethods.h5save(file, pl1; path = g)
+                for name in objects
+                    name == keep || HDF5.delete_object(file[g], name)
+                end
+                @test_throws refuses(g) ParticleMethods.h5save(file, pl2; path = g)
+                @test keys(file[g]) == [keep]
             end
-            @test_throws refuses("/b") ParticleMethods.h5save(file, pl2; path = "/b")
-            @test keys(file["b"]) == ["species"]
 
             # overwrite = true replaces the list and keeps the other objects
             ParticleMethods.h5save(file, pl2; path = "/a", overwrite = true)
