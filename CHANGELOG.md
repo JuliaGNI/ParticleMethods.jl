@@ -37,14 +37,18 @@ makes it worth keeping.
   The 53.4 MiB are the matrix `rand(7, 10^6)` itself, and the last column includes the change to
   the species index below. No dependent read the stored vector: VlasovMethods uses `pl.list` and
   the variable views.
-- **`ParticleList` stores the species table and the species index as given, and its default
-  index takes no memory per particle.** The default index is the read-only vector of ones
-  `StepRangeLen(1, 0, np)` instead of `ones(Int, np)`, so it no longer adds 8 bytes per particle,
-  and a write to it throws, as no other index is valid with one species. An explicit index of
-  element type `Int` and a table of the element type of `list` are no longer copied, as `list`
-  never was: a later write to the caller's vector changes the list. The type of the index is a new
-  last type parameter of `ParticleList`. The accessors `charge`, `mass`, `species` and
-  `chargeweights` run as fast as before.
+- **The default species index of `ParticleList` is a read-only range that takes no memory per
+  particle.** It is the vector of ones `StepRangeLen(1, 0, np)` instead of `ones(Int, np)`, so it
+  no longer adds 8 bytes per particle, and a write to it throws, as no other index is valid with
+  one species. Construction with the default index allocates 160 bytes at 1000, 2000 and 4000
+  particles. The type of the index is a new last type parameter of `ParticleList`, and
+  `pl.speciesindex` of a list without an explicit index is no longer a `Vector{Int}`. The list
+  still copies what the caller passes, as before: the species table is converted to the element
+  type of `list`, which gives a new vector, and an explicit index is copied (`copy` for an
+  `AbstractVector{Int}`, where a range stays an immutable range, `collect(Int, …)` for any other
+  index), so a later write to the caller's vectors does not change the list. An explicit index
+  costs 8 bytes per particle, 8480, 16672 and 33056 bytes at the three sizes. The accessors
+  `charge`, `mass`, `species` and `chargeweights` run as fast as before.
 
 ### Bug Fixes
 
@@ -52,7 +56,14 @@ makes it worth keeping.
   element `i` of the particle vector instead, so `pl.list` kept the old column while `pl[i]` read
   the state of `p`, which could be a column of another list; a particle whose state is not a
   column view threw a `MethodError`. `pl[i] = p` now returns `pl`, and throws a
-  `DimensionMismatch` for a particle with another number of components.
+  `DimensionMismatch` for a particle with another number of components, checked first.
+  It also checks the layout of `p`, which must have the same variable names, each at the same
+  indices of its state; another layout throws an `ArgumentError`, because the components would be
+  written into the column with another meaning (`pl.x` would read what `p` holds as `v`). The names
+  are compared in name order and the indices by the elements they select, so `[4, 5, 6]` and `4:6`
+  match and the order in which the names are given does not matter. The parameters of `p` are not
+  copied. The check allocates nothing, for a particle of another list and for one on a plain
+  vector.
 - **`h5save` throws an `ArgumentError` for a variable index that is not an integer, a unit range
   or a vector of consecutive integers**, before it writes anything. It wrote the first and the
   last index only, so a variable `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a

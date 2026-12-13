@@ -32,7 +32,9 @@ end
 A list of particles, stored as the columns of the matrix `list`. Each column is the state of one
 particle, and `pl[i]` is that particle as a [`Particle`](@ref), built on demand as a view into the
 column. `pl[i] = p` copies the state of the particle `p` into that column, and `pl[i, j]` indexes
-`list`.
+`list`. The particle `p` must have the layout of the list: the same variables, each at the same
+indices of its state. Another layout throws an `ArgumentError`, another length of the state a
+`DimensionMismatch`. The parameters of `p` are not copied.
 
 `variables` maps names to row indices or row ranges of `list`, and `parameters` maps names to
 values; the list stores both in the order of their names. Each name is a property of the list and
@@ -42,11 +44,11 @@ stored value for a parameter. The names must not repeat each other, the field na
 of a `Particle`; a name that does throws an `ArgumentError`.
 
 `species` is the table of particle species, each a [`Species`](@ref) with a charge and a mass, and
-`speciesindex` gives the species of each particle as an index into that table. Like `list`, both
-are stored as given; the table is copied only to convert it to the element type of `list`, and
-the index only to convert it to `Int`. A list built without `species` holds one species with
-charge and mass one, and a read-only index of ones that takes no memory per particle, so
-`chargeweights(pl)[1, i]` is the weight `w_i` of particle `i`. A list with more than one species
+`speciesindex` gives the species of each particle as an index into that table. The list stores a
+copy of both, the table converted to the element type of `list` and the index to `Int`, so a later
+write to the caller's vectors leaves the list valid. A list built without `species` holds one
+species with charge and mass one, and a read-only index of ones that takes no memory per particle,
+so `chargeweights(pl)[1, i]` is the weight `w_i` of particle `i`. A list with more than one species
 needs an explicit `speciesindex` of length `np`, with every index in `1:length(species)`.
 
 The second form makes a zero list of element type `DT` with `np` particles of `nd` components.
@@ -96,12 +98,11 @@ function ParticleList(
         # a read-only vector of ones in constant memory
         index = StepRangeLen(1, 0, size(list, 2))
     else
-        index = speciesindex isa AbstractVector{Int} ? speciesindex :
+        index = speciesindex isa AbstractVector{Int} ? copy(speciesindex) :
                 collect(Int, speciesindex)
     end
 
-    T = eltype(list)
-    table = species isa Vector{Species{T}} ? species : Species{T}.(species)
+    table = Species{eltype(list)}.(species)
     ParticleList(list, views, sparameters, vars, svariables, table, index)
 end
 
@@ -166,14 +167,31 @@ end
 
 Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 
+# `p` has the layout of `pl` when it has the variables of `pl`, each a view of the elements of
+# `p.state` that the index of `pl` selects. Each view is compared with the view that the index
+# gives on `p.state`, so a range and a vector of the same indices are the same layout.
+function _same_layout(pl::ParticleList, p::Particle)
+    views = _sort_ntuple(p.views)
+    keys(views) == keys(pl.indices) || return false
+    all(map((w, idx) -> _same_view(w, view(p.state, idx)), values(views), values(pl.indices)))
+end
+
+function _same_view(w::SubArray, v::SubArray)
+    parent(w) === parent(v) && parentindices(w) == parentindices(v)
+end
+_same_view(w, v) = false
+
 # Broadcasting copies a source that may overlap the column before it writes, so `pl[i] = pl[i]`,
 # whose source is the column itself, skips the assignment. It also repeats a source of length
-# one, so the lengths are checked first.
+# one, so the lengths are checked first, before the layout, whose views need them.
 function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
     state = pl[i].state
     length(p.state) == length(state) || throw(DimensionMismatch(
         "a particle with $(length(p.state)) components cannot be assigned to a list with " *
         "$(length(state))"))
+    _same_layout(pl, p) || throw(ArgumentError(
+        "the layout of the particle, with the variables $(keys(p.views)), differs from the " *
+        "layout of the list, $(pl.indices)"))
     p.state === state || (state .= p.state)
     return pl
 end

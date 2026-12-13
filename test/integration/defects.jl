@@ -96,6 +96,18 @@ end
     @test_throws msg sq[1] = Particle(zeros(2))
     @test_throws msg sq[1] = Particle([7.0])
     @test sq.list[:, 1] == 1:3
+
+    # the particle must have the layout of the list: the same variables at the same indices
+    msg = r"^ArgumentError: the layout of the particle, with the variables"
+    swapped = ParticleList(rand(6, 3); variables = (v = 1:3, x = 4:6))
+    @test_throws msg pl[3] = swapped[1]
+    @test_throws msg pl[3] = Particle(rand(6); variables = (q = 1:6,))
+    @test_throws msg pl[3] = Particle(rand(6); variables = (x = 1:3,))
+    @test_throws msg pl[3] = Particle(rand(6))
+    @test pl.list[:, 3] == zeros(6)
+    # the order of the names and the form of an index do not change the layout
+    pl[3] = Particle(collect(1.0:6.0); variables = (v = [4, 5, 6], x = 1:3))
+    @test pl.list[:, 3] == 1:6
 end
 
 # beside matrices, the stacking constructor takes a vector as the column of a single particle

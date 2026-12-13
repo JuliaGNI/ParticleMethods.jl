@@ -110,10 +110,6 @@ include("helpers/allocations.jl")
 
 _chargeweight(pl, i) = chargeweights(pl)[1, i]
 _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
-function _indexedlist(z, tbl, idx)
-    ParticleList(z; variables = (x = 1, v = 2, w = 3), species = tbl,
-        speciesindex = idx)
-end
 
 # the species table, the per-particle index, and the accessors
 @testset "species table and accessors ($T)" for T in (Float32, Float64)
@@ -156,27 +152,27 @@ end
     @test ParticleList(z; variables = vars, species = specieslist,
         speciesindex = Int32[1, 2, 1, 2, 2]) == pl
 
-    # like `list`, an `Int` index and a table of the element type are stored as given, not copied;
-    # another type is converted
+    # the list copies an `Int` index and a table of the element type, so a later write to the
+    # caller's vectors leaves it valid; another type is converted
     idx = copy(speciesindex)
     tbl = Species{T}.(specieslist)
     pli = ParticleList(z; variables = vars, species = tbl, speciesindex = idx)
-    @test pli.speciesindex === idx
-    @test pli.species === tbl
+    @test pli.speciesindex !== idx
+    @test pli.species !== tbl
     @test pli.speciesindex isa Vector{Int}
+    idx[2] = 5
+    pop!(tbl)
+    @test pli.speciesindex == speciesindex
+    @test length(pli.species) == 2
+    @test charge(pli, 2) == T(2)
     @test ParticleList(z; variables = vars, species = specieslist,
         speciesindex = Int32.(speciesindex)).speciesindex isa Vector{Int}
-    # ... so construction allocates nothing per particle, where a copy of the index would add
-    # 8000 bytes between 1000 and 2000 particles
-    if Base.JLOptions().code_coverage == 0
-        @test abs(allocations(_indexedlist, zeros(T, nd, 2000), tbl, rand(1:2, 2000)) -
-                  allocations(_indexedlist, zeros(T, nd, 1000), tbl, rand(1:2, 1000))) <= 64
-    end
 
     # construction throws in four cases; the range is checked on both sides
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 1, 2])
-    # an index stored as given must be indexed from 1, as the accessors read `speciesindex[i]`
+    # a range is immutable and stored as given; it must be indexed from 1, as the accessors read
+    # `speciesindex[i]`
     @test_throws r"^ArgumentError: speciesindex is indexed from 2, expected 1" ParticleList(
         z[:, 1:1]; variables = vars, species = specieslist,
         speciesindex = Base.IdentityUnitRange(2:2))
@@ -399,6 +395,10 @@ end
     pl = ParticleList(z; variables = vars, parameters = params)
     pl0 = ParticleList(rand(T, nd, 0); variables = vars, parameters = params)
     p = pl[2]
+    # particles of the same layout: one of another list, and one on a vector with the names in
+    # another order
+    q = ParticleList(ones(T, nd, 1); variables = vars, parameters = params)[1]
+    r = Particle(ones(T, nd); variables = (w = 4, v = 3, x = 1:2))
     X = rand(T, nd)
 
     # properties: a variable, a parameter and two field names
@@ -415,6 +415,9 @@ end
     @test @inferred(_getparticle(pl, 2)) == p
     @test @inferred(_getelement(pl, 3, 2)) === z[3, 2]
     @test @inferred(_setparticle!(pl, p, 2)) === pl
+    @test @inferred(_setparticle!(pl, q, 1)) === pl
+    @test z[:, 1] == ones(T, nd)
+    @test @inferred(_setparticle!(pl, r, 1)) === pl
     @test @inferred(_setelement!(pl, T(7), 3, 2)) === z
     @test z[3, 2] === T(7)
     @test @inferred(_setcolumn!(pl, X, 2)) === z
@@ -456,6 +459,8 @@ end
         @test allocations(_getparticle, pl, 2) == 0
         @test allocations(_getelement, pl, 3, 2) == 0
         @test allocations(_setparticle!, pl, p, 2) == 0
+        @test allocations(_setparticle!, pl, q, 1) == 0
+        @test allocations(_setparticle!, pl, r, 1) == 0
         @test allocations(_setelement!, pl, T(7), 3, 2) == 0
         @test allocations(_setcolumn!, pl, X, 2) == 0
 
