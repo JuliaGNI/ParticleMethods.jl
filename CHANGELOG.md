@@ -79,7 +79,8 @@ makes it worth keeping.
   from HDF5, because a dataset of the first list already existed. `h5save` now deletes the objects
   `particles`, `variables`, `parameters` and `species` of the group before it writes, so a list
   with other variables or another size replaces the first one; any other object of the group is
-  kept.
+  kept. The old list is deleted first, so a write that fails partway leaves the group with
+  neither list, and each further save makes the file larger; the docstring says both.
 - **`chargeweights` throws its own `ArgumentError` when `w` spans more than one row**, as its
   docstring says. The error came from `only`, with a message that named no variable.
 

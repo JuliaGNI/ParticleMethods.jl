@@ -314,9 +314,14 @@ end
     h5save(h5::H5DataStore, p::ParticleList; path = "/")
 
 Write the list `p` to the group `path` of the HDF5 file or group `h5`, creating the group if it
-does not exist. The list takes the objects `particles`, `variables`, `parameters` and `species` of
-the group: a list saved there before is replaced, and any other object of the group is kept.
-[`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back.
+does not exist. An absolute `path`, such as the default `"/"`, starts at the root of the file, also
+when `h5` is a group. The list takes the objects `particles`, `variables`, `parameters` and
+`species` of the group: a list saved there before is replaced, and any other object of the group is
+kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back.
+
+A list saved before is deleted before the new list is written, so a write that fails partway, for
+example on a full disk, leaves the group with neither list. HDF5 does not reuse the space of the
+deleted objects, so each further save into one file makes the file larger.
 
 A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
