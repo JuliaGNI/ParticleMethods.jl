@@ -8,6 +8,8 @@ module ParticleMethods
 
 using HDF5: H5DataStore, create_group, delete_object, h5open
 
+import GeometricBase: h5save, h5load
+
 include("hdf5_utils.jl")
 
 include("species.jl")

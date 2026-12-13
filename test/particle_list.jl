@@ -1,3 +1,4 @@
+import GeometricBase
 using HDF5
 using ParticleMethods
 using ParticleMethods: _sort_ntuple
@@ -353,6 +354,45 @@ end
         end
         @test ParticleList(f, "a") == ParticleList(z; variables = vars)
         @test ParticleList(f, "b") == plB
+    end
+end
+
+# the list's methods extend GeometricBase's functions, so its file-path forms read and write a list
+@testset "h5save and h5load are GeometricBase's generics" begin
+    @test ParticleMethods.h5save === GeometricBase.h5save
+    @test ParticleMethods.h5load === GeometricBase.h5load
+
+    @testset "file-path round trip ($T)" for T in (Float32, Float64)
+        pl = ParticleList(
+            T[1 2 3 4; 5 6 7 8; 9 10 11 12]; variables = (x = 1, v = 2, w = 3),
+            parameters = (a = 2.0,), species = [Species(:e, -1, T(0.5)), Species(:i, 2, 4)],
+            speciesindex = [1, 2, 2, 1])
+        mktempdir() do dir
+            f = joinpath(dir, "generic.h5")
+            GeometricBase.h5save(f, pl)
+            loaded = GeometricBase.h5load(ParticleList, f)
+            @test loaded == pl
+            @test eltype(loaded) === T
+        end
+    end
+end
+
+# a file that the h5save of ParticleMethods v0.2.0 wrote, described in test/fixtures/README.md
+@testset "a file of version 0.2.0 loads" begin
+    pl = ParticleList(Float64[10i + j for i in 1:7, j in 1:5];
+        variables = (x = 1:3, v = 4:6, z = 1:6, w = 7),
+        parameters = (b = 2.5, a = [1, 2]),
+        species = [Species(:e, -1, 1), Species(:i, 1, 1836)],
+        speciesindex = [1, 2, 1, 2, 1])
+    mktempdir() do dir
+        f = joinpath(dir, "particle_list_v0.2.0.h5")
+        cp(joinpath(@__DIR__, "fixtures", "particle_list_v0.2.0.h5"), f)
+        for loaded in (ParticleList(f), GeometricBase.h5load(ParticleList, f))
+            @test loaded == pl
+            @test loaded.indices.w === 7
+            @test keys(loaded.params) == (:a, :b)
+            @test loaded.params == (a = [1, 2], b = 2.5)
+        end
     end
 end
 

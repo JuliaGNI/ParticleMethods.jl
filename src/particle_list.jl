@@ -317,7 +317,9 @@ Write the list `p` to the group `path` of the HDF5 file or group `h5`, creating 
 does not exist. An absolute `path`, such as the default `"/"`, starts at the root of the file, also
 when `h5` is a group. The list takes the objects `particles`, `variables`, `parameters` and
 `species` of the group: a list saved there before is replaced, and any other object of the group is
-kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back.
+kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back. This
+is a method of GeometricBase's `h5save`, whose file-path form `h5save(fpath, p; mode = "w", path)`
+opens the file and calls this method.
 
 A list saved before is deleted before the new list is written, so a write that fails partway, for
 example on a full disk, leaves the group with neither list. Deleting the old list does not shrink
@@ -359,7 +361,9 @@ end
     h5load(ParticleList, h5::H5DataStore; path = "/")
 
 Read the list that [`h5save`](@ref) wrote to the group `path` of the HDF5 file or group `h5`. It
-is [`ParticleList(h5, path)`](@ref ParticleList).
+is [`ParticleList(h5, path)`](@ref ParticleList). This is a method of GeometricBase's `h5load`,
+whose file-path form `h5load(ParticleList, fpath; path)` opens the file read-only and calls this
+method.
 """
 function h5load(::Type{ParticleList}, h5::H5DataStore; path::AbstractString = "/")
     ParticleList(h5, path)
