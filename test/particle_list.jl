@@ -377,6 +377,58 @@ end
     end
 end
 
+# a save into a group that holds a list, or one object of a list, needs overwrite = true
+@testset "a second h5save does not overwrite" begin
+    pl1 = ParticleList(rand(3, 4); variables = (x = 1, v = 2, w = 3), parameters = (a = 1,))
+    pl2 = ParticleList(
+        rand(4, 5); variables = (x = 1:2, w = 4), parameters = (b = 2.0,),
+        species = [Species(:e, -1, 0.5), Species(:i, 1, 4.0)],
+        speciesindex = [1, 2, 2, 1, 2])
+    refuses(path) = Regex("^ArgumentError: the group \"$path\" holds objects of a " *
+                          "ParticleList; h5save replaces them only with overwrite = true")
+
+    mktempdir() do dir
+        f = joinpath(dir, "once.h5")
+        h5open(f, "w") do file
+            # a second save throws before it writes, and the first list stays
+            create_group(file, "a")
+            file["a"]["extra"] = [1, 2, 3]
+            ParticleMethods.h5save(file, pl1; path = "/a")
+            @test_throws refuses("/a") ParticleMethods.h5save(file, pl2; path = "/a")
+            @test ParticleList(file, "/a") == pl1
+
+            # one remaining object of a list is enough to refuse
+            ParticleMethods.h5save(file, pl1; path = "/b")
+            for name in ("particles", "variables", "parameters")
+                HDF5.delete_object(file["b"], name)
+            end
+            @test_throws refuses("/b") ParticleMethods.h5save(file, pl2; path = "/b")
+            @test keys(file["b"]) == ["species"]
+
+            # overwrite = true replaces the list and keeps the other objects
+            ParticleMethods.h5save(file, pl2; path = "/a", overwrite = true)
+            @test ParticleList(file, "/a") == pl2
+            @test read(file["a"]["extra"]) == [1, 2, 3]
+
+            # a group that holds other objects only takes a list without the keyword
+            create_group(file, "c")
+            file["c"]["extra"] = [4, 5]
+            ParticleMethods.h5save(file, pl1; path = "/c")
+            @test ParticleList(file, "/c") == pl1
+            @test read(file["c"]["extra"]) == [4, 5]
+
+            # overwrite = true on a new group writes, as without the keyword
+            ParticleMethods.h5save(file, pl1; path = "/e", overwrite = true)
+            @test ParticleList(file, "/e") == pl1
+
+            # overwrite takes a Bool only, and a call that throws on it writes nothing
+            @test_throws Union{TypeError, MethodError} ParticleMethods.h5save(
+                file, pl1; path = "/d", overwrite = 1)
+            @test !haskey(file, "d")
+        end
+    end
+end
+
 # a file that the h5save of ParticleMethods v0.2.0 wrote, described in test/fixtures/README.md
 @testset "a file of version 0.2.0 loads" begin
     pl = ParticleList(Float64[10i + j for i in 1:7, j in 1:5];

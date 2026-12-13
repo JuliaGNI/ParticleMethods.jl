@@ -311,17 +311,19 @@ function ParticleList(fpath::AbstractString, path::AbstractString = "/")
 end
 
 """
-    h5save(h5::H5DataStore, p::ParticleList; path = "/")
+    h5save(h5::H5DataStore, p::ParticleList; path = "/", overwrite::Bool = false)
 
 Write the list `p` to the group `path` of the HDF5 file or group `h5`, creating the group if it
 does not exist. An absolute `path`, such as the default `"/"`, starts at the root of the file, also
 when `h5` is a group. The list takes the objects `particles`, `variables`, `parameters` and
-`species` of the group: a list saved there before is replaced, and any other object of the group is
-kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back. This
-is a method of GeometricBase's `h5save`, whose file-path form `h5save(fpath, p; mode = "w", path)`
-opens the file and calls this method.
+`species` of the group, and any other object of the group is kept.
+[`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back. This is a
+method of GeometricBase's `h5save`, whose file-path form `h5save(fpath, p; mode = "w", path,
+overwrite)` opens the file and calls this method.
 
-A list saved before is deleted before the new list is written, so a write that fails partway, for
+A group that holds one or more of those four objects already holds a list, and `h5save` throws an
+`ArgumentError` before it writes anything, unless `overwrite = true`. With `overwrite = true`, the
+list saved before is deleted before the new list is written, so a write that fails partway, for
 example on a full disk, leaves the group with neither list. Deleting the old list does not shrink
 the file, and HDF5 need not reuse its space, so repeated saves into one file can make it larger.
 
@@ -329,11 +331,17 @@ A variable index is written as its bounds, so `h5save` accepts an index that is 
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
 throws an `ArgumentError` before anything is written.
 """
-function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
+function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
+        overwrite::Bool = false)
     bounds = map(_index_bounds, p.indices)
 
     group = _create_group(h5, path)
-    for name in ("particles", "variables", "parameters", "species")
+    objects = ("particles", "variables", "parameters", "species")
+    overwrite || !any(name -> haskey(group, name), objects) ||
+        throw(ArgumentError(
+            "the group \"$path\" holds objects of a ParticleList; h5save replaces them only " *
+            "with overwrite = true"))
+    for name in objects
         haskey(group, name) && delete_object(group, name)
     end
 
