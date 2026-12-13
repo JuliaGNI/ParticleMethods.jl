@@ -61,9 +61,6 @@ makes it worth keeping.
   runs before anything is written or deleted, so a refused save leaves the file as it was. A group
   that holds other objects only takes a list without the keyword. With `overwrite = true` the save
   replaces the list as the bug fix of K4 below describes. `overwrite` takes a `Bool` only.
-- **A file written by ParticleMethods 0.2.0 loads unchanged.** The test fixture
-  `test/fixtures/particle_list_v0.2.0.h5` was written by the `h5save` of tag `v0.2.0`, and
-  `test/fixtures/README.md` gives its list and the commands that wrote it.
 
 ### Bug Fixes
 
@@ -90,12 +87,13 @@ makes it worth keeping.
   The list now stores its parameters in name order, as it already stored its variables.
 - **Every integer type indexes a particle.** `pl[Int32(2)]` returned the matrix element
   `pl.list[2]`, not the particle `pl[2]`.
-- **A second `h5save` into one group replaces the list there** (K4). It threw an `ErrorException`
-  from HDF5, because a dataset of the first list already existed. `h5save` now deletes the objects
-  `particles`, `variables`, `parameters` and `species` of the group before it writes, so a list
-  with other variables or another size replaces the first one; any other object of the group is
-  kept. The old list is deleted first, so a write that fails partway leaves the group with
-  neither list, and repeated saves can make the file larger; the docstring says both.
+- **A second `h5save` with `overwrite = true` into one group replaces the list there** (K4). It
+  threw an `ErrorException` from HDF5, because a dataset of the first list already existed. With
+  `overwrite = true`, `h5save` deletes the objects `particles`, `variables`, `parameters` and
+  `species` of the group before it writes, so a list with other variables or another size
+  replaces the first one; any other object of the group is kept. The old list is deleted first,
+  so a write that fails partway leaves the group with neither list, and repeated saves can make
+  the file larger; the docstring says both.
 - **`chargeweights` throws its own `ArgumentError` when `w` spans more than one row**, as its
   docstring says. The error came from `only`, with a message that named no variable.
 
@@ -123,6 +121,9 @@ makes it worth keeping.
   the column of a single particle beside matrices.
 - **K1 is closed as a decision:** `ChargeWeights` and `chargeweights` stay, for the deposit that
   weights each particle by the charge of its species.
+- **A file written by ParticleMethods 0.2.0 loads unchanged.** The test fixture
+  `test/fixtures/particle_list_v0.2.0.h5` was written by the `h5save` of tag `v0.2.0`, and
+  `test/fixtures/README.md` gives its list and the commands that wrote it.
 
 The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
 of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
