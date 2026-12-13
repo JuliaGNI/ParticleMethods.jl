@@ -70,3 +70,8 @@ end
         return getfield(p, s)
     end
 end
+
+function Base.propertynames(::Particle{T, ST, VT, PT}, private::Bool = false) where {
+        T, ST, VT, PT}
+    (fieldnames(VT)..., fieldnames(PT)..., fieldnames(Particle)...)
+end

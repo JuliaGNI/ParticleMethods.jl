@@ -1,17 +1,5 @@
 # Known issues
 
-### K1 · `ChargeWeights` and `chargeweights` are exported API with no caller.
-
-- **location:** `src/particle_list.jl` `struct ChargeWeights`
-- **evidence:** No code in this package or in its dependents calls `chargeweights`. The type and
-  the function add about 40 lines of source and about 46 lines of tests. A deposit that weights
-  each particle by its charge can write `charge(pl, i) * pl.list[wrow, i]` inline: at `np = 10⁶`
-  the inline form and `chargeweights(pl)[1, i]` measured 692 µs and 695 µs, in one run. Removing
-  the pair after a release is a breaking change, so the decision is cheapest before the next
-  release: remove it, or keep it until the first deposit that uses a species charge calls it.
-- **kind:** dead code
-- **found:** PR #20
-
 ### K2 · `isempty` on an empty `ParticleList` raises `BoundsError` in the released 0.1.2.
 
 - **location:** `src/particle_list.jl:94 (v0.1.2)`
@@ -27,13 +15,3 @@
   extension checks the length instead and says why at `ext/VlasovMethodsMakieExt.jl:21-22`.
 - **kind:** defect
 - **found:** PR #20
-
-### K4 · `h5save` into a group that already holds a list throws.
-
-- **location:** `src/particle_list.jl` `function h5save(`
-- **evidence:** `_create_group` reuses an existing group, but writing a dataset that exists
-  throws: `h5open(f, "w") do io; h5save(io, pl); h5save(io, pl); end` raises an
-  `ErrorException` from HDF5. Whether a second save replaces the list or refuses with an
-  `ArgumentError` is not decided.
-- **kind:** defect
-- **found:** 2026-12-13

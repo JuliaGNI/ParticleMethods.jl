@@ -53,10 +53,10 @@ needs an explicit `speciesindex` of length `np`, with every index in `1:length(s
 
 The second form makes a zero list of element type `DT` with `np` particles of `nd` components.
 The third form stacks positions `x`, velocities `v` and weights `w`, and defines the variables
-`x`, `v`, `z` (positions and velocities) and `w`. The last two forms read a list that `h5save`
-wrote, from a group `path` of an HDF5 file or from the file at `fpath`. `h5save` writes a variable
-index that is an integer, a unit range or a vector of consecutive integers, which reads back as a
-unit range, and throws an `ArgumentError` for any other index.
+`x`, `v`, `z` (positions and velocities) and `w`. Each of `x`, `v` and `w` is a matrix with one
+column per particle, or, if all three are vectors, a single row with one entry per particle. A
+vector beside matrices is the column of a single particle. The last two forms read a list that
+[`h5save`](@ref) wrote, from a group `path` of an HDF5 file or from the file at `fpath`.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
     VART <: NamedTuple, IND <: NamedTuple, SIT <: AbstractVector{Int}}
@@ -150,6 +150,11 @@ end
     else
         return getfield(p, s)
     end
+end
+
+function Base.propertynames(::ParticleList{T, ST, VT, PT}, private::Bool = false) where {
+        T, ST, VT, PT}
+    (fieldnames(VT)..., fieldnames(PT)..., fieldnames(ParticleList)...)
 end
 
 Base.eltype(::ParticleList{T}) where {T} = T
@@ -272,6 +277,8 @@ It throws an `ArgumentError` when `pl` has no variable `w`, or when `w` spans mo
 """
 function chargeweights(pl::ParticleList{T}) where {T}
     haskey(pl.indices, :w) || throw(ArgumentError("the ParticleList has no variable w"))
+    length(pl.indices.w) == 1 || throw(ArgumentError(
+        "the variable w of the ParticleList spans $(length(pl.indices.w)) rows, expected one"))
     return ChargeWeights{T, typeof(pl)}(pl, only(pl.indices.w))
 end
 
@@ -303,13 +310,33 @@ function ParticleList(fpath::AbstractString, path::AbstractString = "/")
     end
 end
 
+"""
+    h5save(h5::H5DataStore, p::ParticleList; path = "/")
+
+Write the list `p` to the group `path` of the HDF5 file or group `h5`, creating the group if it
+does not exist. An absolute `path`, such as the default `"/"`, starts at the root of the file, also
+when `h5` is a group. The list takes the objects `particles`, `variables`, `parameters` and
+`species` of the group: a list saved there before is replaced, and any other object of the group is
+kept. [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back.
+
+A list saved before is deleted before the new list is written, so a write that fails partway, for
+example on a full disk, leaves the group with neither list. Deleting the old list does not shrink
+the file, and HDF5 need not reuse its space, so repeated saves into one file can make it larger.
+
+A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
+range or a vector of consecutive integers, which reads back as a unit range. Any other index
+throws an `ArgumentError` before anything is written.
+"""
 function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
     bounds = map(_index_bounds, p.indices)
 
     group = _create_group(h5, path)
+    for name in ("particles", "variables", "parameters", "species")
+        haskey(group, name) && delete_object(group, name)
+    end
 
-    vars = _create_group(group, "variables")
-    params = _create_group(group, "parameters")
+    vars = create_group(group, "variables")
+    params = create_group(group, "parameters")
 
     for key in keys(bounds)
         vars[string(key)] = bounds[key]
@@ -319,7 +346,7 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
         params[string(key)] = p.params[key]
     end
 
-    sgroup = _create_group(group, "species")
+    sgroup = create_group(group, "species")
     sgroup["name"] = [String(s.name) for s in p.species]
     sgroup["charge"] = charge.(p.species)
     sgroup["mass"] = mass.(p.species)
@@ -328,6 +355,12 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/")
     group["particles"] = p.list
 end
 
+"""
+    h5load(ParticleList, h5::H5DataStore; path = "/")
+
+Read the list that [`h5save`](@ref) wrote to the group `path` of the HDF5 file or group `h5`. It
+is [`ParticleList(h5, path)`](@ref ParticleList).
+"""
 function h5load(::Type{ParticleList}, h5::H5DataStore; path::AbstractString = "/")
     ParticleList(h5, path)
 end
