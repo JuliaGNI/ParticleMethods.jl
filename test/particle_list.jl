@@ -399,6 +399,8 @@ end
     # another order
     q = ParticleList(ones(T, nd, 1); variables = vars, parameters = params)[1]
     r = Particle(ones(T, nd); variables = (w = 4, v = 3, x = 1:2))
+    # ... and one on a range, whose views by a range are ranges
+    rs = Particle(range(one(T), T(nd); length = nd); variables = vars)
     X = rand(T, nd)
 
     # properties: a variable, a parameter and two field names
@@ -417,6 +419,8 @@ end
     @test @inferred(_setparticle!(pl, p, 2)) === pl
     @test @inferred(_setparticle!(pl, q, 1)) === pl
     @test z[:, 1] == ones(T, nd)
+    @test @inferred(_setparticle!(pl, rs, 1)) === pl
+    @test z[:, 1] == 1:nd
     @test @inferred(_setparticle!(pl, r, 1)) === pl
     @test @inferred(_setelement!(pl, T(7), 3, 2)) === z
     @test z[3, 2] === T(7)
@@ -461,6 +465,7 @@ end
         @test allocations(_setparticle!, pl, p, 2) == 0
         @test allocations(_setparticle!, pl, q, 1) == 0
         @test allocations(_setparticle!, pl, r, 1) == 0
+        @test allocations(_setparticle!, pl, rs, 1) == 0
         @test allocations(_setelement!, pl, T(7), 3, 2) == 0
         @test allocations(_setcolumn!, pl, X, 2) == 0
 

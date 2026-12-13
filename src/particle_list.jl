@@ -173,13 +173,21 @@ Base.getindex(pl::ParticleList, i, j) = pl.list[i, j]
 function _same_layout(pl::ParticleList, p::Particle)
     views = _sort_ntuple(p.views)
     keys(views) == keys(pl.indices) || return false
-    all(map((w, idx) -> _same_view(w, view(p.state, idx)), values(views), values(pl.indices)))
+    all(map((w, idx) -> _same_view(p.state, w, view(p.state, idx)), values(views),
+        values(pl.indices)))
 end
 
-function _same_view(w::SubArray, v::SubArray)
+# Two views of an array select the same elements when they have the same parent and the same
+# parent indices. A view of a range by a range is a range, with neither, so two views of a range
+# are compared by value: a range with a step other than zero takes each value once, so equal values
+# are equal indices, and a range with step zero holds one value, which every layout reads alike.
+_same_view(::AbstractRange, w, v) = w == v
+_same_view(state, w, v) = _same_parent_indices(w, v)
+
+function _same_parent_indices(w::SubArray, v::SubArray)
     parent(w) === parent(v) && parentindices(w) == parentindices(v)
 end
-_same_view(w, v) = false
+_same_parent_indices(w, v) = false
 
 # Broadcasting copies a source that may overlap the column before it writes, so `pl[i] = pl[i]`,
 # whose source is the column itself, skips the assignment. It also repeats a source of length

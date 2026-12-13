@@ -108,6 +108,18 @@ end
     # the order of the names and the form of an index do not change the layout
     pl[3] = Particle(collect(1.0:6.0); variables = (v = [4, 5, 6], x = 1:3))
     @test pl.list[:, 3] == 1:6
+
+    # a view of a range by a range is a range, not a view; the layout of a particle on a range
+    # state is checked by value
+    for state in (1:6, 2:2:12, StepRangeLen(0.5, 0.25, 6))
+        for vars in ((x = 1:3, v = 4:6), (v = 4:6, x = [1, 2, 3]))
+            pl[3] = Particle(state; variables = vars)
+            @test pl.list[:, 3] == state
+        end
+        @test_throws msg pl[3] = Particle(reverse(state); variables = (v = 1:3, x = 4:6))
+        @test_throws msg pl[3] = Particle(state; variables = (v = 1:3, x = 4:6))
+        @test pl.list[:, 3] == state
+    end
 end
 
 # beside matrices, the stacking constructor takes a vector as the column of a single particle
