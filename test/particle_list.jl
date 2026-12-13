@@ -22,12 +22,13 @@ l2 = ParticleList(eltype(pa), np, nd; variables = vars)
 @test l1.params == l2.params
 @test l1.params === l2.params
 
-# test assertions
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
+# test the name checks
+msg = r"^ArgumentError: the names of the variables and the parameters must be distinct"
+@test_throws msg ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
     a = 1, x = 2))
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, list = 4:6), parameters = (
+@test_throws msg ParticleList(pa; variables = (x = 1:3, list = 4:6), parameters = (
     a = 1, b = 2))
-@test_throws AssertionError ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
+@test_throws msg ParticleList(pa; variables = (x = 1:3, v = 4:6), parameters = (
     a = 1, list = 2))
 
 # test getproperty
@@ -42,8 +43,8 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 @test pl.v == view(pl.list, 4:6, :)
 @test pl.z == view(pl.list, 1:6, :)
 
-# test particle vector
-@test pl.particles ==
+# test the particles
+@test collect(eachparticle(pl)) ==
       [Particle(view(pa, :, i); variables = _sort_ntuple(vars), parameters = params)
        for i in axes(pa, 2)]
 
@@ -62,7 +63,7 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 @test size(pl) == (nd, np)
 
 # test getindex methods
-@test pl[1] == pl.particles[1]
+@test pl[1] == first(eachparticle(pl))
 @test pl[1, 1] == pl.list[1, 1] == pa[1, 1]
 @test pl[1, :] == pl.list[1, :] == pa[1, :]
 @test pl[:, 1] == pl.list[:, 1] == pa[:, 1]
@@ -73,7 +74,7 @@ pl = ParticleList(pa; variables = vars, parameters = params)
 # .
 
 # test iterate methods
-@test eachindex(pl) == eachindex(pl.particles)
+@test eachindex(pl) == 1:np
 
 i = 0
 for p in pl
@@ -108,6 +109,7 @@ plh5 = ParticleList(h5file)
 include("helpers/allocations.jl")
 
 _chargeweight(pl, i) = chargeweights(pl)[1, i]
+_defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
 
 # the species table, the per-particle index, and the accessors
 @testset "species table and accessors ($T)" for T in (Float32, Float64)
@@ -150,15 +152,30 @@ _chargeweight(pl, i) = chargeweights(pl)[1, i]
     @test ParticleList(z; variables = vars, species = specieslist,
         speciesindex = Int32[1, 2, 1, 2, 2]) == pl
 
-    # the list copies the index, so a later write to the caller's vector leaves it valid
+    # the list copies an `Int` index and a table of the element type, so a later write to the
+    # caller's vectors leaves it valid; another type is converted
     idx = copy(speciesindex)
-    pli = ParticleList(z; variables = vars, species = specieslist, speciesindex = idx)
-    idx[1] = 7
+    tbl = Species{T}.(specieslist)
+    pli = ParticleList(z; variables = vars, species = tbl, speciesindex = idx)
+    @test pli.speciesindex !== idx
+    @test pli.species !== tbl
+    @test pli.speciesindex isa Vector{Int}
+    idx[2] = 5
+    pop!(tbl)
     @test pli.speciesindex == speciesindex
+    @test length(pli.species) == 2
+    @test charge(pli, 2) == T(2)
+    @test ParticleList(z; variables = vars, species = specieslist,
+        speciesindex = Int32.(speciesindex)).speciesindex isa Vector{Int}
 
-    # construction throws in three cases; the range is checked on both sides
+    # construction throws in four cases; the range is checked on both sides
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 1, 2])
+    # a range is immutable and stored as given; it must be indexed from 1, as the accessors read
+    # `speciesindex[i]`
+    @test_throws r"^ArgumentError: speciesindex is indexed from 2, expected 1" ParticleList(
+        z[:, 1:1]; variables = vars, species = specieslist,
+        speciesindex = Base.IdentityUnitRange(2:2))
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 3, 1, 2])
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
@@ -178,10 +195,18 @@ _chargeweight(pl, i) = chargeweights(pl)[1, i]
     pld = ParticleList(z; variables = vars)
     @test pld.species == [Species(:default, one(T), one(T))]
     @test pld.speciesindex == ones(Int, np)
+    # ... and stores no index per particle: a list of 2000 particles allocates what one of 1000
+    # does, where a stored index would add 8000 bytes
+    if Base.JLOptions().code_coverage == 0
+        @test abs(allocations(_defaultlist, zeros(T, nd, 2000)) -
+                  allocations(_defaultlist, zeros(T, nd, 1000))) <= 64
+    end
     @test charge(pld, 1) == one(T)
     @test mass(pld, 1) == one(T)
     @test species(pld, 1).name === :default
     @test vec(collect(chargeweights(pld))) == collect(pld.w)
+    # the index of one species is read-only, as any other index would lie outside the table
+    @test_throws r"^CanonicalIndexError: setindex! not defined" pld.speciesindex[1] = 2
 
     # an empty species table with np ≥ 1 throws through the out-of-range check
     @test_throws ArgumentError ParticleList(z; variables = vars, species = Species[])
@@ -332,7 +357,7 @@ end
 _getx(pl) = pl.x
 _geta(pl) = pl.a
 _getlist(pl) = pl.list
-_getparticles(pl) = pl.particles
+_getindices(pl) = pl.indices
 _hasx(pl) = hasproperty(pl, :x)
 _hasa(pl) = hasproperty(pl, :a)
 _haslist(pl) = hasproperty(pl, :list)
@@ -351,6 +376,15 @@ _setcolumn!(pl, X, j) = setindex!(pl, X, :, j)
 _firststate(pl) = (r = iterate(pl); r === nothing ? 0 : r[2])
 _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
 
+# a loop over the particles builds each one on demand, and allocates nothing
+function _sumfirst(pl)
+    s = zero(eltype(pl))
+    for p in pl
+        s += p.x[1]
+    end
+    return s
+end
+
 # the accessors, the scalar indexing, the column assignment and the iteration of a list
 @testset "accessors, indexing and iteration ($T)" for T in (Float32, Float64)
     np = 4
@@ -361,13 +395,19 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     pl = ParticleList(z; variables = vars, parameters = params)
     pl0 = ParticleList(rand(T, nd, 0); variables = vars, parameters = params)
     p = pl[2]
+    # particles of the same layout: one of another list, and one on a vector with the names in
+    # another order
+    q = ParticleList(ones(T, nd, 1); variables = vars, parameters = params)[1]
+    r = Particle(ones(T, nd); variables = (w = 4, v = 3, x = 1:2))
+    # ... and one on a range, whose views by a range are ranges
+    rs = Particle(range(one(T), T(nd); length = nd); variables = vars)
     X = rand(T, nd)
 
     # properties: a variable, a parameter and two field names
     @test @inferred(_getx(pl)) == view(z, 1:2, :)
     @test @inferred(_geta(pl)) === 1
     @test @inferred(_getlist(pl)) === z
-    @test @inferred(_getparticles(pl)) === getfield(pl, :particles)
+    @test @inferred(_getindices(pl)) === getfield(pl, :indices)
     @test @inferred(_hasx(pl)) === true
     @test @inferred(_hasa(pl)) === true
     @test @inferred(_haslist(pl)) === true
@@ -376,7 +416,12 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     # scalar indexing, scalar assignment and column assignment
     @test @inferred(_getparticle(pl, 2)) == p
     @test @inferred(_getelement(pl, 3, 2)) === z[3, 2]
-    @test @inferred(_setparticle!(pl, p, 2)) === pl.particles
+    @test @inferred(_setparticle!(pl, p, 2)) === pl
+    @test @inferred(_setparticle!(pl, q, 1)) === pl
+    @test z[:, 1] == ones(T, nd)
+    @test @inferred(_setparticle!(pl, rs, 1)) === pl
+    @test z[:, 1] == 1:nd
+    @test @inferred(_setparticle!(pl, r, 1)) === pl
     @test @inferred(_setelement!(pl, T(7), 3, 2)) === z
     @test z[3, 2] === T(7)
     @test @inferred(_setcolumn!(pl, X, 2)) === z
@@ -389,7 +434,9 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
     @test @inferred(eachindex(pl)) === Base.OneTo(np)
     @test @inferred(eachindex(pl0)) === Base.OneTo(0)
     @test @inferred(eltype(pl)) === T
-    @test @inferred(eachparticle(pl)) === pl.particles
+    @test collect(@inferred(eachparticle(pl))) == [pl[i] for i in 1:np]
+    @test isempty(collect(eachparticle(pl0)))
+    @test isapprox(@inferred(_sumfirst(pl)), sum(z[1, :]); rtol = 8 * eps(T))
 
     # iteration: the first call, a call with the state the first returned, the end, and an empty
     # list
@@ -407,7 +454,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
         @test allocations(_getx, pl) == 0
         @test allocations(_geta, pl) == 0
         @test allocations(_getlist, pl) == 0
-        @test allocations(_getparticles, pl) == 0
+        @test allocations(_getindices, pl) == 0
         @test allocations(_hasx, pl) == 0
         @test allocations(_hasa, pl) == 0
         @test allocations(_haslist, pl) == 0
@@ -416,6 +463,9 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
         @test allocations(_getparticle, pl, 2) == 0
         @test allocations(_getelement, pl, 3, 2) == 0
         @test allocations(_setparticle!, pl, p, 2) == 0
+        @test allocations(_setparticle!, pl, q, 1) == 0
+        @test allocations(_setparticle!, pl, r, 1) == 0
+        @test allocations(_setparticle!, pl, rs, 1) == 0
         @test allocations(_setelement!, pl, T(7), 3, 2) == 0
         @test allocations(_setcolumn!, pl, X, 2) == 0
 
@@ -426,6 +476,7 @@ _nextstate(pl, s) = (r = iterate(pl, s); r === nothing ? 0 : r[2])
         @test allocations(eachindex, pl0) == 0
         @test allocations(eltype, pl) == 0
         @test allocations(eachparticle, pl) == 0
+        @test allocations(_sumfirst, pl) == 0
 
         @test allocations(_firststate, pl) == 0
         @test allocations(_nextstate, pl, s) == 0

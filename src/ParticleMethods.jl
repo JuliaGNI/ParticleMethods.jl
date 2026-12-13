@@ -6,8 +6,7 @@ Data structures for particles and particle lists: [`Particle`](@ref) and
 """
 module ParticleMethods
 
-using HDF5
-using HDF5: H5DataStore
+using HDF5: H5DataStore, create_group, h5open
 
 include("hdf5_utils.jl")
 

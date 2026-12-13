@@ -1,5 +1,13 @@
 
-import Base.hasproperty, Base.getproperty
+# The property names of a `Particle` or a `ParticleList` of type `T`: its field names, the
+# variables and the parameters must all be distinct. `::Type{T}` makes the check specialise on `T`,
+# so that it folds away; untyped, it allocates 64 bytes on every `pl[i]` of a list.
+function _check_names(::Type{T}, views, params) where {T}
+    (isdisjoint(fieldnames(T), keys(views)) && isdisjoint(fieldnames(T), keys(params)) &&
+     isdisjoint(keys(views), keys(params))) || throw(ArgumentError(
+        "the names of the variables and the parameters must be distinct and differ from " *
+        "the field names $(fieldnames(T)), got $(keys(views)) and $(keys(params))"))
+end
 
 """
     Particle(state; variables = NamedTuple(), parameters = NamedTuple())
@@ -10,7 +18,7 @@ A particle with the state vector `state`, or a zero state of element type `DT` a
 `variables` maps names to indices or index ranges into `state`, and `parameters` maps names to
 values. Each name is a property of the particle: `p.x` is a view into `state` for a variable `x`,
 and the stored value for a parameter. The names must not repeat each other or the field names
-`state`, `views` and `params`.
+`state`, `views` and `params`; a name that does throws an `ArgumentError`.
 
 # Example
 
@@ -25,9 +33,7 @@ struct Particle{T, ST <: AbstractVector{T}, VT <: NamedTuple, PT <: NamedTuple}
     params::PT
 
     function Particle(state, views, params)
-        @assert isdisjoint(fieldnames(Particle), keys(views))
-        @assert isdisjoint(fieldnames(Particle), keys(params))
-        @assert isdisjoint(keys(views), keys(params))
+        _check_names(Particle, views, params)
         new{eltype(state), typeof(state), typeof(views), typeof(params)}(state, views, params)
     end
 end

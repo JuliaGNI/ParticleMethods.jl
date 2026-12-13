@@ -1,9 +1,2 @@
 
-function _create_group(h5::H5DataStore, name)
-    if haskey(h5, name)
-        g = h5[name]
-    else
-        g = create_group(h5, name)
-    end
-    return g
-end
+_create_group(h5::H5DataStore, name) = haskey(h5, name) ? h5[name] : create_group(h5, name)

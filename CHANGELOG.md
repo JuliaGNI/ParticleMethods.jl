@@ -12,6 +12,92 @@ record of that history is `git log` and the tags. It is named as a gap rather th
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
+## [Unreleased]
+
+### Breaking Changes
+
+- **`ParticleList` builds each `Particle` on demand and no longer stores a vector of them**
+  (K3). `pl[i]` and iteration return a particle on a view of column `i`, as before, but the
+  field `particles` and its type parameter are gone, so `pl.particles` throws, and
+  `eachparticle(pl)` returns a lazy iterator; `collect(eachparticle(pl))` gives the vector. The
+  field-wise constructor takes seven arguments, without `particles`. A variable or parameter may
+  now be named `particles`, but not `state`, the field name of a `Particle`. For
+  `ParticleList(rand(7, 10^6); variables = (x = 1:3, v = 4:6, z = 1:6, w = 7),
+  parameters = (a = 1, b = 1.0))`, measured on commit `fff0a17` and on this release with one
+  script, minimum of five runs:
+
+  | | `fff0a17` | this release |
+  |:--|--:|--:|
+  | `Base.summarysize(pl)` | 289.9 MiB | 53.4 MiB |
+  | construction, allocated | 236.5 MiB | 0.001 MiB |
+  | construction, time | 7.5 ms | 0.063 ms |
+  | `for p in pl; s += p.x[1]; end` | 15.5 ms | 0.53 ms |
+  | `pl1 == pl2` | 76.8 ms | 1.8 ms |
+
+  The 53.4 MiB are the matrix `rand(7, 10^6)` itself, and the last column includes the change to
+  the species index below. No dependent read the stored vector: VlasovMethods uses `pl.list` and
+  the variable views.
+- **The default species index of `ParticleList` is a read-only range that takes no memory per
+  particle.** It is the vector of ones `StepRangeLen(1, 0, np)` instead of `ones(Int, np)`, so it
+  no longer adds 8 bytes per particle, and a write to it throws, as no other index is valid with
+  one species. Construction with the default index allocates 160 bytes at 1000, 2000 and 4000
+  particles. The type of the index is a new last type parameter of `ParticleList`, and
+  `pl.speciesindex` of a list without an explicit index is no longer a `Vector{Int}`. The list
+  still copies what the caller passes, as before: the species table is converted to the element
+  type of `list`, which gives a new vector, and an explicit index is copied (`copy` for an
+  `AbstractVector{Int}`, where a range stays an immutable range, `collect(Int, …)` for any other
+  index), so a later write to the caller's vectors does not change the list. An explicit index
+  costs 8 bytes per particle, 8480, 16672 and 33056 bytes at the three sizes. The accessors
+  `charge`, `mass`, `species` and `chargeweights` run as fast as before.
+
+### Bug Fixes
+
+- **`pl[i] = p` copies the state of the particle `p` into column `i` of the list.** It replaced the
+  element `i` of the particle vector instead, so `pl.list` kept the old column while `pl[i]` read
+  the state of `p`, which could be a column of another list; a particle whose state is not a
+  column view threw a `MethodError`. `pl[i] = p` now returns `pl`, and throws a
+  `DimensionMismatch` for a particle with another number of components, checked first.
+  It also checks the layout of `p`, which must have the same variable names, each at the same
+  indices of its state; another layout throws an `ArgumentError`, because the components would be
+  written into the column with another meaning (`pl.x` would read what `p` holds as `v`). The names
+  are compared in name order and the indices by the elements they select, so `[4, 5, 6]` and `4:6`
+  match and the order in which the names are given does not matter. The parameters of `p` are not
+  copied. The check allocates nothing, for a particle of another list and for one on a plain
+  vector.
+- **`h5save` throws an `ArgumentError` for a variable index that is not an integer, a unit range
+  or a vector of consecutive integers**, before it writes anything. It wrote the first and the
+  last index only, so a variable `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a
+  different variable with no error. A vector of consecutive integers such as `x = [1, 2, 3]` is
+  still written, as its first and last index, and reads back as the unit range `1:3`; the list
+  read back is `==` the original.
+- **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
+  parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
+  The list now stores its parameters in name order, as it already stored its variables.
+- **Every integer type indexes a particle.** `pl[Int32(2)]` returned the matrix element
+  `pl.list[2]`, not the particle `pl[2]`.
+
+### Changed
+
+- **A single index other than an integer throws a `MethodError`**, and two indices index `pl.list`.
+  `pl[2:3]` and `pl[2:3] = v` indexed `pl.list` linearly, while `pl[2]` is a particle.
+- **A variable or parameter name that repeats another name or a field name throws an
+  `ArgumentError`**, from `Particle` and from `ParticleList`. It was an `@assert`, which a
+  build may disable.
+- **The keyword constructors of `ParticleList` infer their return type.** The variables were sorted
+  by name at run time, so `ParticleList(z; variables = …)`, `ParticleList(DT, np, nd; …)` and
+  `ParticleList(x, v, w)` inferred a `UnionAll`. The order now comes from the type of the
+  `NamedTuple`.
+- **`==` on two lists compares `list`, `indices`, `params`, `species` and `speciesindex`**, the
+  fields that determine the others, instead of every particle and view as well; the table above
+  gives the time.
+- **`ParticleMethods` imports the three HDF5 names it uses** instead of all names that HDF5
+  exports.
+
+The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
+of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
+of `pl[i]` and of a loop over the particles, in `test/particle_list.jl`, guard the name check,
+which allocates 64 bytes on every `pl[i]` when it does not specialise on the type.
+
 ## [0.2.0] — 2026-11-14
 
 ### New Features
