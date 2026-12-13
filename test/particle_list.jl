@@ -173,9 +173,13 @@ end
                   allocations(_indexedlist, rand(T, nd, 1000), tbl, rand(1:2, 1000))) <= 64
     end
 
-    # construction throws in three cases; the range is checked on both sides
+    # construction throws in four cases; the range is checked on both sides
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 1, 2])
+    # an index stored as given must be indexed from 1, as the accessors read `speciesindex[i]`
+    @test_throws r"^ArgumentError: speciesindex is indexed from 2, expected 1" ParticleList(
+        z[:, 1:1]; variables = vars, species = specieslist,
+        speciesindex = Base.IdentityUnitRange(2:2))
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,
         speciesindex = [1, 2, 3, 1, 2])
     @test_throws ArgumentError ParticleList(z; variables = vars, species = specieslist,

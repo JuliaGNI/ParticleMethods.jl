@@ -98,7 +98,7 @@ end
     @test sq.list[:, 1] == 1:3
 end
 
-# the stacking constructor takes a vector for a component of one row
+# beside matrices, the stacking constructor takes a vector as the column of a single particle
 @testset "the stacking constructor mixes vectors and matrices" begin
     pl = ParticleList(ones(2, 1), 2ones(2, 1), [3.0])
     @test pl.list == reshape([1, 1, 2, 2, 3], 5, 1)

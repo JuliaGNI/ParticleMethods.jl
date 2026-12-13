@@ -67,6 +67,8 @@ struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTup
         _check_names(Particle, views, params)
         length(speciesindex) == size(list, 2) || throw(ArgumentError(
             "speciesindex has length $(length(speciesindex)), expected $(size(list, 2))"))
+        Base.has_offset_axes(speciesindex) && throw(ArgumentError(
+            "speciesindex is indexed from $(firstindex(speciesindex)), expected 1"))
         all(in(eachindex(species)), speciesindex) || throw(ArgumentError(
             "speciesindex lies outside 1:$(length(species))"))
         new{eltype(list), typeof(list), typeof(views), typeof(params),
