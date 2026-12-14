@@ -132,9 +132,13 @@ makes it worth keeping.
   `test/fixtures/README.md` gives its list and the commands that wrote it.
 
 The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
-of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
-of `pl[i]` and of a loop over the particles, in `test/particle_list.jl`, guard the name check,
-which allocates 64 bytes on every `pl[i]` when it does not specialise on the type.
+of the HDF5 round trip of parameters and of variable indices, in `test/integration/defects.jl`,
+fail on `fff0a17`. The test of K4 fails there too, but with a `MethodError` for the keyword
+`overwrite`, which `fff0a17` does not have, and not with the `ErrorException` of K4. A second save
+without the keyword throws an `ArgumentError` by design, so the test cannot reproduce K4's own
+symptom. The allocation tests of `pl[i]` and of a loop over the particles, in
+`test/particle_list.jl`, guard the name check, which allocates 64 bytes on every `pl[i]` when it
+does not specialise on the type.
 
 ## [0.2.0] — 2026-11-14
 
