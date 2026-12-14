@@ -427,7 +427,7 @@ end
 
             # overwrite takes a Bool only, and a call that throws on it writes nothing
             @test_throws r"^TypeError: .*Int64" ParticleMethods.h5save(
-                file, pl1; path = "/d", overwrite = 1)
+                file, pl1; path = "/d", overwrite = Int64(1))
             @test !haskey(file, "d")
         end
     end
