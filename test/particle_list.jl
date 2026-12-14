@@ -265,7 +265,7 @@ end
     @test_throws r"^ArgumentError: the variable w of the ParticleList spans 2 rows, expected one" chargeweights(ParticleList(
         z4; variables = (x = 1, v = 2, w = 3:4),
         species = specieslist, speciesindex = speciesindex))
-    @test_throws r"^ArgumentError: the ParticleList has no variable w$" chargeweights(ParticleList(
+    @test_throws r"^ArgumentError: the ParticleList has no variable or per-particle parameter w$" chargeweights(ParticleList(
         z; variables = (x = 1, v = 2), species = specieslist, speciesindex = speciesindex))
 
     # the deposit weights each particle by q·w, onto its nearest grid point
@@ -398,7 +398,8 @@ end
             @test ParticleList(file, "/a") == pl1
 
             # each one remaining object of a list is enough to refuse
-            objects = ("particles", "variables", "parameters", "species")
+            objects = (
+                "particles", "variables", "parameters", "particle_parameters", "species")
             for keep in objects
                 g = "/b_$keep"
                 ParticleMethods.h5save(file, pl1; path = g)
@@ -588,5 +589,214 @@ end
         @test allocations(_allocating, pl, 2) > 0
         @test allocations(_allocating, pl, 3, 2) > 0
         @test allocations(_allocating, pl, T(7), 3, 2) > 0
+    end
+end
+
+_getw(pl, i) = pl[i].w
+_getb(pl, i) = pl[i].b
+
+# a quantity of each particle that does not change in time, stored once beside the matrix
+@testset "per-particle parameters" for T in (Float32, Float64)
+    vars = (x = 1, v = 2)
+    S = T === Float64 ? Float32 : Float64
+
+    # the accessors of the list
+    w = T[1 2 3 4]
+    pl = ParticleList(zeros(T, 2, 4); variables = vars, particle_parameters = (w = w,))
+    @test hasproperty(pl, :w)
+    @test :w in propertynames(pl)
+    @test :pparams in propertynames(pl)
+    @test pl.w === w
+    @test size(pl) == (2, 4)
+    @test length(pl) == 4
+    @test pl.pparams == (w = w,)
+    # the stacking constructor keeps `w` a variable, and passes the keyword on
+    plx = ParticleList(T[1, 2], T[3, 4], T[5, 6]; particle_parameters = (k = [7, 8],))
+    @test plx.indices.w == 3:3
+    @test plx.k == [7, 8]
+    @test ParticleList(T, 2, 3; variables = vars, particle_parameters = (k = [7, 8],)).k ==
+          [7, 8]
+
+    # the slice of each particle, a view along the last axis
+    @test pl[2].w == T[2]
+    @test size(pl[2].w) == (1,)
+    @test hasproperty(pl[2], :w)
+    pl2 = ParticleList(zeros(T, 2, 4); variables = vars,
+        particle_parameters = (w = T[1, 2, 3, 4], b = T[1 2 3 4; 5 6 7 8]))
+    @test keys(pl2.pparams) == (:b, :w)
+    @test pl2[2].w[] == 2
+    @test size(pl2[2].w) == ()
+    @test pl2[2].b == T[2, 6]
+    @test pl2[4].b == T[4, 8]
+    @test @inferred(_getb(pl2, 3)) == T[3, 7]
+    pl[2].w[1] = 9
+    @test pl.w[1, 2] == 9
+    @test w[1, 2] == 9
+    # a list-wide parameter reaches every particle whole, beside the slices
+    pla = ParticleList(zeros(T, 2, 3); variables = vars, parameters = (a = [1, 2, 3],),
+        particle_parameters = (c = T[4, 5, 6],))
+    @test pla[1].a == [1, 2, 3]
+    @test pla[3].c[] == 6
+
+    # a value that is not an array of np particles throws, and the right shapes build
+    z = zeros(T, 2, 4)
+    build(a) = ParticleList(z; variables = vars, particle_parameters = (w = a,))
+    @test_throws r"^ArgumentError: the per-particle parameter w is not an array" build(1.0)
+    @test_throws r"^ArgumentError: the per-particle parameter w has no axis" build(fill(1.0))
+    lastaxis = r"^ArgumentError: the last axis of the per-particle parameter w has length 3, expected 4"
+    @test_throws lastaxis build(ones(3))
+    @test_throws lastaxis build(ones(4, 3))
+    @test_throws r"^ArgumentError: the per-particle parameter w is indexed from \(0,\), expected 1" build(Base.IdentityUnitRange(0:3))
+    @test build(ones(4)).w == ones(4)
+    @test build(ones(2, 4)).w == ones(2, 4)
+
+    # a name that repeats a variable, a list-wide parameter or a field name throws
+    distinct = r"^ArgumentError: the names of the variables and the parameters must be distinct"
+    @test_throws distinct ParticleList(z; variables = vars, particle_parameters = (x = ones(4),))
+    @test_throws distinct ParticleList(z; variables = vars, particle_parameters = (list = ones(4),))
+    @test_throws distinct ParticleList(z; variables = vars, particle_parameters = (state = ones(4),))
+    @test_throws distinct ParticleList(z; variables = vars,
+        particle_parameters = (pparams = ones(4),))
+    @test_throws r"^ArgumentError: the names of the parameters and the per-particle parameters must be distinct" ParticleList(
+        z; variables = vars, parameters = (a = 1,), particle_parameters = (a = ones(4),))
+
+    # the array is stored, not copied, with its own element type
+    wS = S[1 2 3 4]
+    k = [1, 2, 3, 4]
+    bits = [true, false, true, false]
+    plk = ParticleList(z; variables = vars, particle_parameters = (w = wS, k = k, f = bits))
+    @test eltype(plk.w) == S
+    @test eltype(plk.k) == Int
+    @test plk.f === bits
+    @test plk[3].k[] === 3
+    wS[1, 3] = 7
+    @test plk.w[1, 3] == 7
+    @test plk[3].w == S[7]
+    # NaN and Inf are stored and returned as given
+    pln = ParticleList(zeros(T, 2, 2); variables = vars, particle_parameters = (w = T[
+                                                                                    NaN Inf
+                                                                                    ],))
+    @test isnan(pln[1].w[1])
+    @test pln[2].w[1] == T(Inf)
+
+    # an empty list, and a list of one particle
+    pl0 = ParticleList(zeros(T, 2, 0); variables = vars, particle_parameters = (w = zeros(T, 1, 0),))
+    @test length(pl0) == 0
+    @test size(pl0.w) == (1, 0)
+    pl1 = ParticleList(zeros(T, 2, 1); variables = vars, particle_parameters = (w = T[5;;],))
+    @test pl1[1].w == T[5]
+    @test_throws r"^ArgumentError: the last axis of the per-particle parameter w has length 1, expected 0" ParticleList(
+        zeros(T, 2, 0); variables = vars, particle_parameters = (w = zeros(T, 1, 1),))
+
+    # equality compares the per-particle parameters
+    m = rand(T, 2, 2)
+    @test ParticleList(m; variables = vars, particle_parameters = (w = T[1 2],)) !=
+          ParticleList(m; variables = vars, particle_parameters = (w = T[1 3],))
+    @test ParticleList(m; variables = vars, particle_parameters = (w = T[1 2],)) ==
+          ParticleList(m; variables = vars, particle_parameters = (w = T[1 2],))
+    @test ParticleList(m; variables = vars, particle_parameters = (w = T[1 2],)) !=
+          ParticleList(m; variables = vars)
+
+    # a particle allocates nothing, with a matrix and with a vector parameter
+    if Base.JLOptions().code_coverage == 0
+        @test allocations(getindex, pl, 2) == 0
+        @test allocations(_getw, pl, 2) == 0
+        @test allocations(getindex, pl2, 2) == 0
+        @test allocations(_getw, pl2, 2) == 0
+        @test allocations(_getb, pl2, 2) == 0
+        @test allocations(_allocating, pl, 2) > 0
+    end
+
+    # assignment copies the state of the particle, and not its parameters
+    plA = ParticleList(rand(T, 2, 4); variables = vars, particle_parameters = (w = T[1 2 3 4
+                                                                                   ],))
+    plB = ParticleList(rand(T, 2, 4); variables = vars, particle_parameters = (w = T[5 6 7 8
+                                                                                   ],))
+    plA[1] = plB[1]
+    @test plA.list[:, 1] == plB.list[:, 1]
+    @test plA.w[1, 1] == 1
+
+    # the charge-weighted weights read a parameter weight, as a vector or as a row
+    specieslist = [Species(:e, -1, T(0.5)), Species(:i, 2, 4)]
+    speciesindex = [1, 2, 2]
+    weighted(w) = ParticleList(
+        zeros(T, 2, 3); variables = vars, particle_parameters = (w = w,),
+        species = specieslist, speciesindex = speciesindex)
+    for wc in (T[1 2 3], T[1, 2, 3])
+        plc = weighted(wc)
+        cw = chargeweights(plc)
+        @test collect(cw) == T[-1 4 6]
+        @test eltype(cw) === T
+        @test size(cw) == (1, 3)
+        @test @inferred(_chargeweight(plc, 2)) === T(4)
+        if Base.JLOptions().code_coverage == 0
+            @test allocations(_chargeweight, plc, 2) == 0
+        end
+    end
+    # a weight of another element type gives the promoted type
+    @test eltype(chargeweights(weighted(S[1 2 3]))) === promote_type(T, S)
+    @test collect(chargeweights(weighted(S[1 2 3]))) == [-1 4 6]
+    # an element has the element type of the matrix, for a weight of each type
+    for wt in (S[1 2 3], [1, 2, 3], [true, false, true])
+        cwt = chargeweights(weighted(wt))
+        @test typeof(cwt[1, 2]) === eltype(cwt)
+    end
+    @test_throws r"^ArgumentError: the per-particle parameter w of the ParticleList has size \(2, 3\), expected a vector or a 1 × 3 matrix" chargeweights(weighted(ones(
+        T, 2, 3)))
+    @test_throws r"^ArgumentError: the per-particle parameter w of the ParticleList has size \(1, 1, 3\), expected a vector or a 1 × 3 matrix" chargeweights(weighted(ones(
+        T, 1, 1, 3)))
+    # a list-wide parameter w is not a weight per particle
+    @test_throws r"^ArgumentError: the ParticleList has no variable or per-particle parameter w$" chargeweights(ParticleList(
+        zeros(T, 2, 3); variables = vars, parameters = (w = T(1),)))
+
+    # the HDF5 round trip keeps the per-particle parameters, their sizes and element types
+    plh = ParticleList(rand(T, 2, 4); variables = vars, parameters = (a = T(2),),
+        particle_parameters = (w = rand(T, 1, 4), k = [1, 2, 3, 4]),
+        species = specieslist, speciesindex = [1, 2, 2, 1])
+    refuses = r"^ArgumentError: the group \"/p\" holds objects of a ParticleList; h5save replaces them only with overwrite = true"
+    mktempdir() do dir
+        f = joinpath(dir, "pparams.h5")
+        h5open(f, "w") do file
+            ParticleMethods.h5save(file, plh)
+            @test read(file["particle_parameters/w"]) == plh.w
+            @test read(file["particle_parameters/k"]) == plh.k
+        end
+        loaded = ParticleList(f)
+        @test loaded == plh
+        @test eltype(loaded) === T
+        @test eltype(loaded.w) === T
+        @test size(loaded.w) == (1, 4)
+        @test eltype(loaded.k) == Int
+        @test size(loaded.k) == (4,)
+        @test GeometricBase.h5load(ParticleList, f) == plh
+
+        # an array that is not an `Array`, a range or a strided view, is written by its values
+        M = T[1 2 3 4; 5 6 7 8]
+        plv = ParticleList(rand(T, 2, 4); variables = vars,
+            particle_parameters = (
+                w = view(M, 1:1, :), r = 1:4, f = [true, false, true, true]))
+        h5open(f, "r+") do file
+            ParticleMethods.h5save(file, plv; path = "/v")
+        end
+        loadedv = ParticleList(f, "/v")
+        @test loadedv == plv
+        @test loadedv.w == T[1 2 3 4]
+        @test loadedv.f isa Vector{Bool}
+
+        # the group of the per-particle parameters alone holds a list
+        h5open(f, "r+") do file
+            ParticleMethods.h5save(file, plh; path = "/p")
+            for name in ("particles", "variables", "parameters", "species")
+                delete_object(file["p"], name)
+            end
+            @test_throws refuses ParticleMethods.h5save(file, plh; path = "/p")
+            @test keys(file["p"]) == ["particle_parameters"]
+            # overwrite = true replaces it, with the new per-particle parameters
+            pln2 = ParticleList(rand(T, 2, 4); variables = vars,
+                particle_parameters = (u = T[4 3 2 1],))
+            ParticleMethods.h5save(file, pln2; path = "/p", overwrite = true)
+            @test ParticleList(file, "/p") == pln2
+            @test keys(file["p/particle_parameters"]) == ["u"]
+        end
     end
 end

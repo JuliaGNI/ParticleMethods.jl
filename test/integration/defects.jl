@@ -222,7 +222,8 @@ end
     pl = ParticleList(rand(6, 2); variables = (x = 1:3, v = 4:6), parameters = (a = 1,))
     @test propertynames(pl) ==
           (
-        :v, :x, :a, :list, :views, :params, :variables, :indices, :species, :speciesindex)
+        :v, :x, :a, :list, :views, :params, :variables, :indices, :species, :speciesindex,
+        :pparams)
     @test propertynames(pl[1]) == (:v, :x, :a, :state, :views, :params)
     @test all(s -> hasproperty(pl, s), propertynames(pl))
     @test all(s -> hasproperty(pl[1], s), propertynames(pl[1]))
