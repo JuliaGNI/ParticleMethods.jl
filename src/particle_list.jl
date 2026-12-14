@@ -391,8 +391,7 @@ does not exist. An absolute `path`, such as the default `"/"`, starts at the roo
 when `h5` is a group. The list takes the objects `particles`, `variables`, `parameters`,
 `particle_parameters` and `species` of the group, and any other object of the group is kept. The
 group `particle_parameters` holds one dataset per per-particle parameter, of its size and element
-type; a group without it, as a file of ParticleMethods 0.2.0, reads as a list without per-particle
-parameters.
+type; a group without it reads as a list without per-particle parameters.
 [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back. This is a
 method of GeometricBase's `h5save`, whose file-path form `h5save(fpath, p; mode = "w", path,
 overwrite)` opens the file and calls this method. Its default `mode = "w"` truncates an existing
