@@ -196,7 +196,7 @@ end
 
 # a second h5save with overwrite = true into one group replaces the list there, with other
 # variables, parameters, species and size, and keeps whatever else the group holds
-@testset "a second h5save replaces the list" begin
+@testset "a second h5save with overwrite = true replaces the list" begin
     mktempdir() do dir
         h5file = joinpath(dir, "twice.h5")
         first = ParticleList(rand(6, 3); variables = (x = 1:3, v = 4:6), parameters = (a = 1,))
