@@ -49,6 +49,23 @@ makes it worth keeping.
   index), so a later write to the caller's vectors does not change the list. An explicit index
   costs 8 bytes per particle, 8480, 16672 and 33056 bytes at the three sizes. The accessors
   `charge`, `mass`, `species` and `chargeweights` run as fast as before.
+- **`h5save` and `h5load` are methods of GeometricBase's generics**, so one function saves and
+  loads every type of the packages that build on GeometricBase. ParticleMethods depends on
+  GeometricBase 0.15 and no longer defines functions of these names; `ParticleMethods.h5save` is
+  `GeometricBase.h5save`, and the same holds for `h5load`. GeometricBase's HDF5 extension adds the
+  file-path forms: `h5save(fpath, pl; mode = "w", path = "/")` opens the file and saves the list,
+  and `h5load(ParticleList, fpath; path = "/")` reads it. The default `mode = "w"` truncates an
+  existing file, so every object in it is removed before the list is saved.
+- **A second `h5save` into a group that holds a list throws an `ArgumentError` unless it passes
+  `overwrite = true`**, so a save does not replace a list unintentionally. The group holds a list
+  when it holds one or more of the objects `particles`, `variables`, `parameters` and `species`;
+  the check runs before anything is written or deleted, so a refused save leaves the file as it
+  was. A group that holds other objects only takes a list without the keyword. With
+  `overwrite = true` the save replaces the list as the bug fix of K4 below describes. `overwrite`
+  takes a `Bool` only. This holds for `h5save(h5, pl)` on an open file or group, and for the
+  file-path form with `mode = "cw"` or `mode = "r+"`, which open an existing file without
+  truncating it; `"cw"` also creates a missing file. With the default `mode = "w"` the file-path
+  form truncates the file first, so it finds no list and replaces the file without an error.
 
 ### Bug Fixes
 
@@ -75,12 +92,14 @@ makes it worth keeping.
   The list now stores its parameters in name order, as it already stored its variables.
 - **Every integer type indexes a particle.** `pl[Int32(2)]` returned the matrix element
   `pl.list[2]`, not the particle `pl[2]`.
-- **A second `h5save` into one group replaces the list there** (K4). It threw an `ErrorException`
-  from HDF5, because a dataset of the first list already existed. `h5save` now deletes the objects
-  `particles`, `variables`, `parameters` and `species` of the group before it writes, so a list
-  with other variables or another size replaces the first one; any other object of the group is
-  kept. The old list is deleted first, so a write that fails partway leaves the group with
-  neither list, and repeated saves can make the file larger; the docstring says both.
+- **A second `h5save` with `overwrite = true` into one group replaces the list there** (K4). It
+  threw an `ErrorException` from HDF5, because a dataset of the first list already existed. With
+  `overwrite = true`, `h5save` deletes the objects `particles`, `variables`, `parameters` and
+  `species` of the group before it writes, so a list with other variables or another size
+  replaces the first one; any other object of the group is kept, except in the file-path form
+  with the default `mode = "w"`, which truncates the file first. The old list is deleted first,
+  so a write that fails partway leaves the group with neither list, and repeated saves can make
+  the file larger; the docstring says both.
 - **`chargeweights` throws its own `ArgumentError` when `w` spans more than one row**, as its
   docstring says. The error came from `only`, with a message that named no variable.
 
@@ -108,11 +127,18 @@ makes it worth keeping.
   the column of a single particle beside matrices.
 - **K1 is closed as a decision:** `ChargeWeights` and `chargeweights` stay, for the deposit that
   weights each particle by the charge of its species.
+- **A file written by ParticleMethods 0.2.0 loads unchanged.** The test fixture
+  `test/fixtures/particle_list_v0.2.0.h5` was written by the `h5save` of tag `v0.2.0`, and
+  `test/fixtures/README.md` gives its list and the commands that wrote it.
 
 The tests of `pl[i] = p`, of the single index, of the name check, of the constructor inference and
-of the HDF5 round trip, in `test/integration/defects.jl`, fail on `fff0a17`. The allocation tests
-of `pl[i]` and of a loop over the particles, in `test/particle_list.jl`, guard the name check,
-which allocates 64 bytes on every `pl[i]` when it does not specialise on the type.
+of the HDF5 round trip of parameters and of variable indices, in `test/integration/defects.jl`,
+fail on `fff0a17`. The test of K4 fails there too, but with a `MethodError` for the keyword
+`overwrite`, which `fff0a17` does not have, and not with the `ErrorException` of K4. A second save
+without the keyword throws an `ArgumentError` by design, so the test cannot reproduce K4's own
+symptom. The allocation tests of `pl[i]` and of a loop over the particles, in
+`test/particle_list.jl`, guard the name check, which allocates 64 bytes on every `pl[i]` when it
+does not specialise on the type.
 
 ## [0.2.0] — 2026-11-14
 
