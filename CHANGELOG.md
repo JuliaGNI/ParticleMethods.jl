@@ -54,13 +54,18 @@ makes it worth keeping.
   GeometricBase 0.15 and no longer defines functions of these names; `ParticleMethods.h5save` is
   `GeometricBase.h5save`, and the same holds for `h5load`. GeometricBase's HDF5 extension adds the
   file-path forms: `h5save(fpath, pl; mode = "w", path = "/")` opens the file and saves the list,
-  and `h5load(ParticleList, fpath; path = "/")` reads it.
+  and `h5load(ParticleList, fpath; path = "/")` reads it. The default `mode = "w"` truncates an
+  existing file, so every object in it is removed before the list is saved.
 - **A second `h5save` into a group that holds a list throws an `ArgumentError` unless it passes
-  `overwrite = true`**, so a save does not replace data by accident. The group holds a list when it
-  holds one or more of the objects `particles`, `variables`, `parameters` and `species`; the check
-  runs before anything is written or deleted, so a refused save leaves the file as it was. A group
-  that holds other objects only takes a list without the keyword. With `overwrite = true` the save
-  replaces the list as the bug fix of K4 below describes. `overwrite` takes a `Bool` only.
+  `overwrite = true`**, so a save does not replace a list unintentionally. The group holds a list
+  when it holds one or more of the objects `particles`, `variables`, `parameters` and `species`;
+  the check runs before anything is written or deleted, so a refused save leaves the file as it
+  was. A group that holds other objects only takes a list without the keyword. With
+  `overwrite = true` the save replaces the list as the bug fix of K4 below describes. `overwrite`
+  takes a `Bool` only. This holds for `h5save(h5, pl)` on an open file or group, and for the
+  file-path form with `mode = "cw"` or `mode = "r+"`, which open an existing file without
+  truncating it; `"cw"` also creates a missing file. With the default `mode = "w"` the file-path
+  form truncates the file first, so it finds no list and replaces the file without an error.
 
 ### Bug Fixes
 
@@ -91,7 +96,8 @@ makes it worth keeping.
   threw an `ErrorException` from HDF5, because a dataset of the first list already existed. With
   `overwrite = true`, `h5save` deletes the objects `particles`, `variables`, `parameters` and
   `species` of the group before it writes, so a list with other variables or another size
-  replaces the first one; any other object of the group is kept. The old list is deleted first,
+  replaces the first one; any other object of the group is kept, except in the file-path form
+  with the default `mode = "w"`, which truncates the file first. The old list is deleted first,
   so a write that fails partway leaves the group with neither list, and repeated saves can make
   the file larger; the docstring says both.
 - **`chargeweights` throws its own `ArgumentError` when `w` spans more than one row**, as its

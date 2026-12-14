@@ -319,7 +319,10 @@ when `h5` is a group. The list takes the objects `particles`, `variables`, `para
 `species` of the group, and any other object of the group is kept.
 [`ParticleList(h5, path)`](@ref ParticleList) and [`h5load`](@ref) read the list back. This is a
 method of GeometricBase's `h5save`, whose file-path form `h5save(fpath, p; mode = "w", path,
-overwrite)` opens the file and calls this method.
+overwrite)` opens the file and calls this method. Its default `mode = "w"` truncates an existing
+file, which removes every object in it, a list included, so the check below finds nothing to
+refuse; `mode = "cw"` or `mode = "r+"` opens an existing file without truncating it, and `"cw"`
+also creates a missing file.
 
 A group that holds one or more of those four objects already holds a list, and `h5save` throws an
 `ArgumentError` before it writes anything, unless `overwrite = true`. With `overwrite = true`, the
