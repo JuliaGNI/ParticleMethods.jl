@@ -25,7 +25,12 @@ makes it worth keeping.
   itself, not a copy, with its own element type. `pl.w` is the array, and `pl[i].w` is the view
   `selectdim(pl.w, ndims(pl.w), i)`, so a `1 × np` weight gives each particle a vector of length
   one, as a variable `w = k:k` does. `pl[i]` still allocates nothing. `==` compares the
-  per-particle parameters, and `pl[i] = p` copies the state of `p` and none of its parameters.
+  per-particle parameters. `pl[i] = p` copies the state of `p` and also the value of each
+  per-particle parameter of the list that `p` carries into the slice of particle `i`, so a reorder
+  by assignment keeps each value with its particle; a scalar fills a zero-dimensional slice, and
+  the list-wide parameters of `p` are not copied. A particle that lacks one of the per-particle
+  parameters throws an `ArgumentError`, and a value of another size than the slice a
+  `DimensionMismatch`, both before anything is copied. The assignment still allocates nothing.
   `ParticleList(x, v, w)` still makes `w` a variable. The per-particle parameters are the field
   `pparams`, whose name no variable or parameter may take.
 - **`chargeweights` reads a weight `w` that is a variable of one row, or a per-particle parameter
@@ -115,9 +120,9 @@ makes it worth keeping.
   indices of its state; another layout throws an `ArgumentError`, because the components would be
   written into the column with another meaning (`pl.x` would read what `p` holds as `v`). The names
   are compared in name order and the indices by the elements they select, so `[4, 5, 6]` and `4:6`
-  match and the order in which the names are given does not matter. The parameters of `p` are not
-  copied. The check allocates nothing, for a particle of another list and for one on a plain
-  vector.
+  match and the order in which the names are given does not matter. The list-wide parameters of `p`
+  are not copied; its per-particle parameters are, as the New Features item says. The assignment
+  allocates nothing, for a particle of another list and for one on a plain vector.
 - **`h5save` throws an `ArgumentError` for a variable index that is not an integer, a unit range
   or a vector of consecutive integers**, before it writes anything. It wrote the first and the
   last index only, so a variable `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a
@@ -132,9 +137,18 @@ makes it worth keeping.
   datatype, such as `Any`, `Symbol`, `Vector{Float64}` or `Union{Missing, Float64}`, throws the
   error of HDF5's `datatype`. It threw after the variables and part of the parameters were
   written, and with `overwrite = true` the list saved before was already deleted, so the group
-  held neither list. A refused save now leaves the group as it was. The check covers the datatype
-  only: a value that HDF5 has a datatype for but does not write as it is, such as a strided view
-  or a `BitArray` (K6) or a tuple or `Rational` scalar (K8), still fails partway.
+  held neither list. A refused save now leaves the group as it was.
+  A list-wide or per-particle parameter whose element type HDF5 stores as a compound type, such as
+  `Rational{Int}`, a tuple, a named tuple or `Complex{Rational{Int}}`, throws
+  `ArgumentError: h5save cannot write the <parameter|per-particle parameter> <name> of element
+  type <T>, which HDF5 stores as a compound type that reads back as named tuples`, before anything
+  is written. An array of such elements was written and read back as named tuples, so the list
+  read back was not `==` the list saved, and a scalar of such a type threw partway, after
+  `variables` and part of `parameters` were written. A complex element type whose real type is an
+  HDF5 number type, such as `ComplexF64`, `ComplexF32` or `Complex{Bool}`, is written and reads
+  back as itself. The check covers the element type only: a value that HDF5 has a datatype for but
+  does not write as it is, a strided view, a lazy transpose, a range or a `BitArray` (K6), still
+  fails partway.
 - **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
   parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
   The list now stores its parameters in name order, as it already stored its variables.

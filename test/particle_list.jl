@@ -707,14 +707,46 @@ _getb(pl, i) = pl[i].b
         @test allocations(_allocating, pl, 2) > 0
     end
 
-    # assignment copies the state of the particle, and not its parameters
-    plA = ParticleList(rand(T, 2, 4); variables = vars, particle_parameters = (w = T[1 2 3 4
-                                                                                   ],))
-    plB = ParticleList(rand(T, 2, 4); variables = vars, particle_parameters = (w = T[5 6 7 8
-                                                                                   ],))
+    # assignment copies the state of the particle and its per-particle parameters, and not its
+    # list-wide parameters
+    plA = ParticleList(rand(T, 2, 4); variables = vars, parameters = (a = 1,),
+        particle_parameters = (w = T[1 2 3 4],))
+    plB = ParticleList(rand(T, 2, 4); variables = vars, parameters = (a = 2,),
+        particle_parameters = (w = T[5 6 7 8],))
     plA[1] = plB[1]
     @test plA.list[:, 1] == plB.list[:, 1]
-    @test plA.w[1, 1] == 1
+    @test plA.w == T[5 2 3 4]
+    @test plA.a == 1
+    # a reorder by assignment keeps each weight and each column of b with its particle
+    plr = ParticleList(T[1 2 3; 10 20 30]; variables = vars,
+        particle_parameters = (w = T[4, 5, 6], b = T[1 2 3; 7 8 9]))
+    held = [Particle(copy(plr[j].state); variables = plr.indices,
+                parameters = (w = copy(plr[j].w), b = copy(plr[j].b))) for j in (3, 1, 2)]
+    for (i, p) in enumerate(held)
+        plr[i] = p
+    end
+    @test plr.list == T[3 1 2; 30 10 20]
+    @test plr.w == T[6, 4, 5]
+    @test plr.b == T[3 1 2; 9 7 8]
+    # a scalar fills the zero-dimensional slice of a vector parameter
+    plr[1] = Particle(T[0, 0]; variables = vars, parameters = (w = T(-1), b = T[-2, -3]))
+    @test plr.w[1] == -1
+    @test plr.b[:, 1] == T[-2, -3]
+    # assigning a particle of the list to itself changes nothing
+    plr[2] = plr[2]
+    @test plr.list[:, 2] == T[1, 10]
+    @test plr.w[2] == 4
+    # a missing per-particle parameter or another size throws before anything is copied
+    before = (copy(plr.list), copy(plr.w), copy(plr.b))
+    @test_throws r"^ArgumentError: the particle, with the parameters \(:w,\), lacks a per-particle parameter of the list, \(:b, :w\)" setindex!(
+        plr, Particle(T[7, 7]; variables = vars, parameters = (w = T(7),)), 3)
+    @test_throws r"^DimensionMismatch: the per-particle parameters of the particle have the sizes \(b = \(3,\), w = \(\)\), expected \(b = \(2,\), w = \(\)\)" setindex!(
+        plr, Particle(T[7, 7]; variables = vars, parameters = (w = T(7), b = T[7, 7, 7])), 3)
+    @test (plr.list, plr.w, plr.b) == before
+    if Base.JLOptions().code_coverage == 0
+        @test allocations(_setparticle!, plr, plr[1], 3) == 0
+        @test allocations(_setparticle!, plr, plr[3], 3) == 0
+    end
 
     # the charge-weighted weights read a parameter weight, as a vector or as a row
     specieslist = [Species(:e, -1, T(0.5)), Species(:i, 2, 4)]
@@ -813,6 +845,44 @@ _getb(pl, i) = pl[i].b
                 @test !haskey(file, "x")
             end
         end
+
+        # an element type that HDF5 stores as a compound type throws before anything is written,
+        # so the list saved before stays whole
+        for (kind, x) in (
+            ("per-particle parameter", [1 // 2, 3 // 4, 5 // 6, 7 // 8]),
+            ("per-particle parameter", [(1, 2), (3, 4), (5, 6), (7, 8)]),
+            ("per-particle parameter", [(a = 1.0,), (a = 2.0,), (a = 3.0,), (a = 4.0,)]),
+            ("per-particle parameter", [1 // 2 + 1 // 3 * im, 1, 2, 3]),
+            ("parameter", [1 // 2]), ("parameter", 1 // 2), ("parameter", (1, 2)),
+            ("parameter", (a = 1.0, b = 2)))
+            kw = kind == "parameter" ? (parameters = (u = x,),) :
+                 (particle_parameters = (u = x,),)
+            plx = ParticleList(rand(T, 2, 4); variables = vars, kw...)
+            ET = x isa AbstractArray ? eltype(x) : typeof(x)
+            compound = Regex("^ArgumentError: h5save cannot write the $kind u of element " *
+                             "type \\Q$ET\\E, which HDF5 stores as a compound type")
+            h5open(f, "r+") do file
+                before = ParticleList(file, "/p")
+                @test_throws compound ParticleMethods.h5save(
+                    file, plx; path = "/p", overwrite = true)
+                @test ParticleList(file, "/p") == before
+                @test_throws compound ParticleMethods.h5save(file, plx; path = "/x")
+                @test !haskey(file, "x")
+            end
+        end
+        # a complex element type is written and reads back as itself
+        plc = ParticleList(
+            rand(T, 2, 4); variables = vars, parameters = (c = Complex{T}(1, 2),),
+            particle_parameters = (
+                z = Complex{T}[1, 2im, 3, 4im], y = Complex{Bool}[1, im, 0, 1]))
+        h5open(f, "r+") do file
+            ParticleMethods.h5save(file, plc; path = "/c")
+        end
+        loadedc = ParticleList(f, "/c")
+        @test loadedc == plc
+        @test loadedc.c isa Complex{T}
+        @test eltype(loadedc.z) === Complex{T}
+        @test eltype(loadedc.y) === Complex{Bool}
 
         # a name that HDF5 reads as a path, not as one link, throws before anything is written
         badname(s) = Regex("^ArgumentError: h5save cannot write the name \"\\Q$s\\E\" as one HDF5 link")

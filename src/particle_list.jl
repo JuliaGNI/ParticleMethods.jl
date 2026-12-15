@@ -33,10 +33,13 @@ end
 
 A list of particles, stored as the columns of the matrix `list`. Each column is the state of one
 particle, and `pl[i]` is that particle as a [`Particle`](@ref), built on demand as a view into the
-column. `pl[i] = p` copies the state of the particle `p` into that column, and `pl[i, j]` indexes
-`list`. The particle `p` must have the layout of the list: the same variables, each at the same
-indices of its state. Another layout throws an `ArgumentError`, another length of the state a
-`DimensionMismatch`. The parameters of `p` are not copied.
+column. `pl[i] = p` copies the state of the particle `p` into that column, and the value of each
+per-particle parameter of the list that `p` carries into the slice of particle `i`, so a reorder
+by assignment keeps each value with its particle. `pl[i, j]` indexes `list`. The particle `p` must
+have the layout of the list: the same variables, each at the same indices of its state, and a
+parameter of the size of the slice for each per-particle parameter. Another layout or a missing
+parameter throws an `ArgumentError`, another length of the state or another size of a parameter a
+`DimensionMismatch`, before anything is copied. The list-wide parameters of `p` are not copied.
 
 `variables` maps names to row indices or row ranges of `list`, `parameters` maps names to values
 for the whole list, and `particle_parameters` maps names to values with one entry per particle;
@@ -254,8 +257,24 @@ function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
     _same_layout(pl, p) || throw(ArgumentError(
         "the layout of the particle, with the variables $(keys(p.views)), differs from the " *
         "layout of the list, $(pl.indices)"))
+    slices = _particle_slices(pl.pparams, i)
+    pvalues = _particle_values(slices, p)
     p.state === state || (state .= p.state)
+    map((s, v) -> (s === v || (s .= v); nothing), slices, pvalues)
     return pl
+end
+
+# The values that `p` carries for the per-particle parameters whose slices are `slices`.
+function _particle_values(slices::NamedTuple{N}, p::Particle) where {N}
+    params = getfield(p, :params)
+    all(in(keys(params)), N) || throw(ArgumentError(
+        "the particle, with the parameters $(keys(params)), lacks a per-particle parameter of " *
+        "the list, $N"))
+    pvalues = NamedTuple{N}(params)
+    all(map((s, v) -> size(s) == size(v), slices, pvalues)) || throw(DimensionMismatch(
+        "the per-particle parameters of the particle have the sizes $(map(size, pvalues)), " *
+        "expected $(map(size, slices))"))
+    return pvalues
 end
 
 Base.setindex!(pl::ParticleList, X, i, j) = setindex!(pl.list, X, i, j)
@@ -412,14 +431,19 @@ throws an `ArgumentError` before anything is written, and so does the name of a 
 parameter or a per-particle parameter that is empty, `.` or contains `/`, because HDF5 reads such
 a name as a path rather than as one link. A parameter or a per-particle parameter
 whose element type has no HDF5 datatype, such as `Any`, `Symbol` or `Vector{Float64}`, throws the
-error of HDF5's `datatype` before anything is written.
+error of HDF5's `datatype` before anything is written. One whose element type HDF5 stores as a
+compound type, such as `Rational{Int}`, a tuple or a named tuple, throws an `ArgumentError` before
+anything is written, because it would read back as named tuples. A complex element type whose real
+type is a number type of HDF5, such as `ComplexF64`, is written and reads back as itself;
+`Complex{Rational{Int}}` throws.
 """
 function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
         overwrite::Bool = false)
     bounds = map(_index_bounds, p.indices)
     foreach(_check_link_name, (keys(p.indices)..., keys(p.params)..., keys(p.pparams)...))
-    foreach(_check_datatype, p.params)
-    foreach(_check_datatype, p.pparams)
+    foreach((n, x) -> _check_parameter("parameter", n, x), keys(p.params), values(p.params))
+    foreach((n, x) -> _check_parameter("per-particle parameter", n, x), keys(p.pparams),
+        values(p.pparams))
 
     group = _create_group(h5, path)
     objects = ("particles", "variables", "parameters", "particle_parameters", "species")
@@ -457,8 +481,21 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
 end
 
 # HDF5 writes a value by the datatype that `datatype` gives for it, and `datatype` throws for an
-# element type that has none; `h5save` calls this before it writes anything.
-_check_datatype(x) = close(datatype(x))
+# element type that has none. It stores a struct type, other than a string, as a compound type
+# and reads that back as named tuples; a complex number whose real type is no struct reads back
+# as itself. `h5save` calls this before it writes anything.
+function _check_parameter(kind::String, name::Symbol, x)
+    close(datatype(x))
+    T = x isa AbstractArray ? eltype(x) : typeof(x)
+    _compound(T) && throw(ArgumentError(
+        "h5save cannot write the $kind $name of element type $T, which HDF5 stores as a " *
+        "compound type that reads back as named tuples"))
+    return nothing
+end
+
+function _compound(T::Type)
+    isstructtype(T) && !(T <: AbstractString) && !(T <: Complex && !isstructtype(real(T)))
+end
 
 # Each name is written as one link in its group, and HDF5 reads "/" in a link name as a path.
 function _check_link_name(name::Symbol)
