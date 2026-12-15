@@ -16,31 +16,7 @@
 - **kind:** defect
 - **found:** PR #20
 
-### K5 · `h5save` fails partway on a parameter whose element type HDF5 cannot write, and leaves a half-written list.
-
-- **location:** `src/particle_list.jl` `function h5save(`
-- **evidence:** The constructor accepts a list-wide or per-particle parameter of any element
-  type, and `h5save` checks nothing before it writes. For an element type that HDF5 has no type
-  for, it throws after it has written `variables` and part of `parameters` or
-  `particle_parameters`, and before `particles` and `species`. The group then holds a list, so a
-  second save needs `overwrite = true`. Probe on Julia 1.13, a list
-  `ParticleList(zeros(2, 2); variables = (x = 1, v = 2), particle_parameters = (w = w,))`, and the
-  same with `parameters = (w = w,)`, saved with `h5save(file, pl; path = "/g")`:
-
-  ```
-  Any as particle_parameters: MethodError; left ["parameters", "particle_parameters", "variables"]
-  Any as parameters: MethodError; left ["parameters", "variables"]
-  Real as particle_parameters: MethodError; left ["parameters", "particle_parameters", "variables"]
-  Union{Missing,Float64} as particle_parameters: MethodError; left ["parameters", "particle_parameters", "variables"]
-  Symbol as particle_parameters: ErrorException; left ["parameters", "particle_parameters", "variables"]
-  Symbol as parameters: ErrorException; left ["parameters", "variables"]
-  ```
-
-  The list-wide case fails the same way on `ac2341f`, before the per-particle parameters.
-- **kind:** found late
-- **found:** 2026-12-14
-
-### K6 · `h5save` throws for a list-wide parameter that is a strided view, a lazy transpose or a range.
+### K6 · `h5save` throws for a list-wide parameter that is a strided view, a lazy transpose, a range or a `BitArray`.
 
 - **location:** `src/particle_list.jl` `params[string(key)] = p.params[key]`
 - **evidence:** The writer passes each list-wide parameter to HDF5 as it is, and HDF5 writes
@@ -58,7 +34,9 @@
   ```
 
   Here `row view` is `view(m, 1, :)`, `transpose` is `transpose(m)`, `permuted` is
-  `PermutedDimsArray(m, (2, 1))` and `range` is `1:3`.
+  `PermutedDimsArray(m, (2, 1))` and `range` is `1:3`. A `BitVector`, `parameters = (a =
+  trues(3),)`, fails on the same call:
+  `MethodError: no method matching strides(::BitVector); left ["parameters", "variables"]`.
 - **kind:** defect
 - **found:** 2026-12-14
 
@@ -78,3 +56,23 @@
   holds on `ac2341f`.
 - **kind:** defect
 - **found:** 2026-12-14
+
+### K8 · `h5save` throws partway for a list-wide parameter that is a scalar of a compound type, such as a tuple or a `Rational`.
+
+- **location:** `src/particle_list.jl` `params[string(key)] = p.params[key]`
+- **evidence:** HDF5 has a compound datatype for such a value, so the check of the datatypes
+  passes, but it writes a scalar only of a native type. The save then fails after it has written
+  `variables` and part of `parameters`, so the group holds part of a list and a second save needs
+  `overwrite = true`. Probe on Julia 1.13 and HDF5 0.17.5, a list
+  `ParticleList(zeros(2, 2); variables = (x = 1, v = 2), parameters = (a = a,))` saved with
+  `h5save(file, pl; path = "/g")`:
+
+  ```
+  (1, 2): MethodError: no method matching unsafe_convert(::Type{Ptr{Nothing}}, ::Tuple{Int64, Int64}); left ["parameters", "variables"]
+  (b = 1.0, c = 2): MethodError: no method matching unsafe_convert(::Type{Ptr{Nothing}}, ::@NamedTuple{b::Float64, c::Int64}); left ["parameters", "variables"]
+  1//2: MethodError: no method matching unsafe_convert(::Type{Ptr{Nothing}}, ::Rational{Int64}); left ["parameters", "variables"]
+  ```
+
+  The writer of `ac2341f` writes each list-wide parameter the same way.
+- **kind:** defect
+- **found:** PR #30

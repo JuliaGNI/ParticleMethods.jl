@@ -408,11 +408,18 @@ the file, and HDF5 need not reuse its space, so repeated saves into one file can
 
 A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
-throws an `ArgumentError` before anything is written.
+throws an `ArgumentError` before anything is written, and so does the name of a variable, a
+parameter or a per-particle parameter that is empty, `.` or contains `/`, because HDF5 reads such
+a name as a path rather than as one link. A parameter or a per-particle parameter
+whose element type has no HDF5 datatype, such as `Any`, `Symbol` or `Vector{Float64}`, throws the
+error of HDF5's `datatype` before anything is written.
 """
 function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
         overwrite::Bool = false)
     bounds = map(_index_bounds, p.indices)
+    foreach(_check_link_name, (keys(p.indices)..., keys(p.params)..., keys(p.pparams)...))
+    foreach(_check_datatype, p.params)
+    foreach(_check_datatype, p.pparams)
 
     group = _create_group(h5, path)
     objects = ("particles", "variables", "parameters", "particle_parameters", "species")
@@ -447,6 +454,19 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
     sgroup["index"] = convert(Vector{Int}, p.speciesindex)
 
     group["particles"] = p.list
+end
+
+# HDF5 writes a value by the datatype that `datatype` gives for it, and `datatype` throws for an
+# element type that has none; `h5save` calls this before it writes anything.
+_check_datatype(x) = close(datatype(x))
+
+# Each name is written as one link in its group, and HDF5 reads "/" in a link name as a path.
+function _check_link_name(name::Symbol)
+    s = String(name)
+    (isempty(s) || s == "." || occursin('/', s)) && throw(ArgumentError(
+        "h5save cannot write the name \"$s\" as one HDF5 link; a name must not be empty, " *
+        "\".\" or contain \"/\""))
+    return nothing
 end
 
 """

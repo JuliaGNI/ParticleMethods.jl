@@ -26,16 +26,12 @@ makes it worth keeping.
   `selectdim(pl.w, ndims(pl.w), i)`, so a `1 × np` weight gives each particle a vector of length
   one, as a variable `w = k:k` does. `pl[i]` still allocates nothing. `==` compares the
   per-particle parameters, and `pl[i] = p` copies the state of `p` and none of its parameters.
-  `ParticleList(x, v, w)` still makes `w` a variable. The field-wise constructor takes the
-  per-particle parameters as an eighth argument, after `speciesindex`; they are the field
-  `pparams`, whose name no variable or parameter may take, and their type is a new last type
-  parameter of `ParticleList`.
+  `ParticleList(x, v, w)` still makes `w` a variable. The per-particle parameters are the field
+  `pparams`, whose name no variable or parameter may take.
 - **`chargeweights` reads a weight `w` that is a variable of one row, or a per-particle parameter
   that is a vector or a `1 × np` matrix.** The element type of the result promotes the element
-  types of the list and of `w`. A list with neither throws
-  `ArgumentError: the ParticleList has no variable or per-particle parameter w`, where it said
-  `no variable w`, and a per-particle parameter `w` of another shape throws an `ArgumentError`.
-  `ChargeWeights` holds the vector of weights in place of the row of the variable.
+  types of the list and of `w`, and a per-particle parameter `w` of another shape throws an
+  `ArgumentError`.
 - **`h5save` writes the per-particle parameters** as the datasets of a group
   `particle_parameters` beside `parameters`, and `ParticleList(h5, path)` reads them back with
   their sizes and element types. A group without it, as in a file of version 0.2.0, reads as a
@@ -78,6 +74,17 @@ makes it worth keeping.
   index), so a later write to the caller's vectors does not change the list. An explicit index
   costs 8 bytes per particle, 8480, 16672 and 33056 bytes at the three sizes. The accessors
   `charge`, `mass`, `species` and `chargeweights` run as fast as before.
+- **`ParticleList` has a new last type parameter and a new eighth constructor argument for the
+  per-particle parameters.** The field-wise constructor takes them after `speciesindex`, and
+  their type is the last type parameter of `ParticleList`, after that of the species index, so
+  code that calls the field-wise constructor or writes out the type parameters must change. The
+  keyword constructors need no change: `particle_parameters` defaults to none.
+- **`chargeweights` throws a different message for a list without `w`, and `ChargeWeights` has
+  another field.** The `ArgumentError` says
+  `the ParticleList has no variable or per-particle parameter w`, where it said
+  `no variable w`, so code that matches the message must change. `ChargeWeights` holds the
+  vector of weights in the field `weights`, in place of the row `row` of the variable, and has a
+  new last type parameter for its type.
 - **`h5save` and `h5load` are methods of GeometricBase's generics**, so one function saves and
   loads every type of the packages that build on GeometricBase. ParticleMethods depends on
   GeometricBase 0.15 and no longer defines functions of these names; `ParticleMethods.h5save` is
@@ -117,6 +124,17 @@ makes it worth keeping.
   different variable with no error. A vector of consecutive integers such as `x = [1, 2, 3]` is
   still written, as its first and last index, and reads back as the unit range `1:3`; the list
   read back is `==` the original.
+- **`h5save` checks every name and every parameter value before it creates or deletes anything.**
+  The name of a variable, a parameter or a per-particle parameter that is empty, `.` or contains
+  `/` throws `ArgumentError: h5save cannot write the name "<name>" as one HDF5 link; …`. It was
+  written at another path, a leading `/` at the file root, and read back as a different list, or
+  the save failed partway. A list-wide or per-particle parameter whose element type has no HDF5
+  datatype, such as `Any`, `Symbol`, `Vector{Float64}` or `Union{Missing, Float64}`, throws the
+  error of HDF5's `datatype`. It threw after the variables and part of the parameters were
+  written, and with `overwrite = true` the list saved before was already deleted, so the group
+  held neither list. A refused save now leaves the group as it was. The check covers the datatype
+  only: a value that HDF5 has a datatype for but does not write as it is, such as a strided view
+  or a `BitArray` (K6) or a tuple or `Rational` scalar (K8), still fails partway.
 - **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
   parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
   The list now stores its parameters in name order, as it already stored its variables.

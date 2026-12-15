@@ -798,5 +798,36 @@ _getb(pl, i) = pl[i].b
             @test ParticleList(file, "/p") == pln2
             @test keys(file["p/particle_parameters"]) == ["u"]
         end
+
+        # a parameter whose element type has no HDF5 datatype throws before anything is
+        # written, so the list saved before stays whole, also with overwrite = true
+        nodatatype = r"^MethodError: no method matching hdf5_type_id\(::Type\{Any\}, ::Val\{false\}\)"
+        for kw in ((particle_parameters = (u = Any[1, 2, 3, 4],),), (parameters = (u = Any[1],),))
+            plx = ParticleList(rand(T, 2, 4); variables = vars, kw...)
+            h5open(f, "r+") do file
+                before = ParticleList(file, "/p")
+                @test_throws nodatatype ParticleMethods.h5save(
+                    file, plx; path = "/p", overwrite = true)
+                @test ParticleList(file, "/p") == before
+                @test_throws nodatatype ParticleMethods.h5save(file, plx; path = "/x")
+                @test !haskey(file, "x")
+            end
+        end
+
+        # a name that HDF5 reads as a path, not as one link, throws before anything is written
+        badname(s) = Regex("^ArgumentError: h5save cannot write the name \"\\Q$s\\E\" as one HDF5 link")
+        for s in ("/outside", "a/b", ".", "")
+            n = Symbol(s)
+            for plx in (ParticleList(rand(T, 2, 4); variables = (; n => 1, :v => 2)),
+                ParticleList(rand(T, 2, 4); variables = vars, parameters = (; n => T(1))),
+                ParticleList(rand(T, 2, 4); variables = vars,
+                particle_parameters = (; n => rand(T, 4))))
+                h5open(f, "r+") do file
+                    @test_throws badname(s) ParticleMethods.h5save(file, plx; path = "/y")
+                    @test !haskey(file, "y")
+                    @test !haskey(file, "outside")
+                end
+            end
+        end
     end
 end
