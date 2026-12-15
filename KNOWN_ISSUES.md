@@ -15,3 +15,44 @@
   extension checks the length instead and says why at `ext/VlasovMethodsMakieExt.jl:21-22`.
 - **kind:** defect
 - **found:** PR #20
+
+### K6 · `h5save` throws for a list-wide parameter that is a strided view, a lazy transpose, a range or a `BitArray`.
+
+- **location:** `src/particle_list.jl` `params[string(key)] = p.params[key]`
+- **evidence:** The writer passes each list-wide parameter to HDF5 as it is, and HDF5 writes
+  only arrays with the strides of an `Array`. The constructor accepts these values, and the save
+  fails after it has written `variables` and part of `parameters`, so the group holds part of a
+  list and a second save needs `overwrite = true`. The writer of the per-particle parameters
+  converts each one with `convert(Array, …)` first. Probe on Julia 1.13 with
+  `m = [1.0 2.0; 3.0 4.0]` and `parameters = (a = a,)`, on `ac2341f` and on `2aca02d` alike:
+
+  ```
+  row view: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
+  transpose: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
+  permuted: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
+  range: MethodError: no method matching strides(::UnitRange{Int64})
+  ```
+
+  Here `row view` is `view(m, 1, :)`, `transpose` is `transpose(m)`, `permuted` is
+  `PermutedDimsArray(m, (2, 1))` and `range` is `1:3`. A `BitVector`, `parameters = (a =
+  trues(3),)`, fails on the same call:
+  `MethodError: no method matching strides(::BitVector); left ["parameters", "variables"]`.
+- **kind:** defect
+- **found:** 2026-12-14
+
+### K7 · `ParticleList` and `Particle` define `==` without `hash`, so two equal lists hash differently.
+
+- **location:** `src/particle_list.jl` `function Base.:(==)(pl1::ParticleList`
+- **evidence:** `src/particle_list.jl` and `src/particle.jl` define `Base.:(==)` and no
+  `Base.hash`, so `hash` falls back to object identity. Probe on Julia 1.13 with two lists
+  `ParticleList(zeros(2, 2); variables = (x = 1, v = 2))`:
+
+  ```
+  == true, hash equal false, Set length 2
+  particle == true, hash equal false
+  ```
+
+  A `Set` or a `Dict` key therefore treats two equal lists or particles as distinct. The same
+  holds on `ac2341f`.
+- **kind:** defect
+- **found:** 2026-12-14

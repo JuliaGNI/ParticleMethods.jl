@@ -6,7 +6,7 @@ Data structures for particles and particle lists: [`Particle`](@ref) and
 """
 module ParticleMethods
 
-using HDF5: H5DataStore, create_group, delete_object, h5open
+using HDF5: H5DataStore, create_group, datatype, delete_object, h5open
 
 import GeometricBase: h5save, h5load
 
