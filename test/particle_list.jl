@@ -736,6 +736,19 @@ _getb(pl, i) = pl[i].b
     plr[2] = plr[2]
     @test plr.list[:, 2] == T[1, 10]
     @test plr.w[2] == 4
+    # a value that shares memory with the column, or with the slice of another parameter, is
+    # read before anything is written
+    zs = T[1 2; 3 4]
+    pls = ParticleList(zs; variables = vars, particle_parameters = (w = T[5, 6],))
+    pls[1] = Particle(T[7, 8]; variables = vars, parameters = (w = view(zs, 1, 1),))
+    @test pls.list[:, 1] == T[7, 8]
+    @test pls.w[1] == 1
+    plb = ParticleList(zeros(T, 2, 2); variables = vars,
+        particle_parameters = (b = T[1 2], w = T[5, 6]))
+    plb[1] = Particle(T[0, 0]; variables = vars,
+        parameters = (b = T[9], w = view(plb.b, 1, 1)))
+    @test plb.b == T[9 2]
+    @test plb.w[1] == 1
     # a missing per-particle parameter or another size throws before anything is copied
     before = (copy(plr.list), copy(plr.w), copy(plr.b))
     @test_throws r"^ArgumentError: the particle, with the parameters \(:w,\), lacks a per-particle parameter of the list, \(:b, :w\)" setindex!(

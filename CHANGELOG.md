@@ -30,7 +30,10 @@ makes it worth keeping.
   by assignment keeps each value with its particle; a scalar fills a zero-dimensional slice, and
   the list-wide parameters of `p` are not copied. A particle that lacks one of the per-particle
   parameters throws an `ArgumentError`, and a value of another size than the slice a
-  `DimensionMismatch`, both before anything is copied. The assignment still allocates nothing.
+  `DimensionMismatch`, both before anything is copied. The value assigned is the value before the
+  assignment: a value of `p` that shares memory with column `i` of the list, or with the slice of
+  another per-particle parameter, is copied first, so no write changes a value that is read after
+  it. The assignment allocates nothing when no memory is shared.
   `ParticleList(x, v, w)` still makes `w` a variable. The per-particle parameters are the field
   `pparams`, whose name no variable or parameter may take.
 - **`chargeweights` reads a weight `w` that is a variable of one row, or a per-particle parameter
@@ -122,7 +125,8 @@ makes it worth keeping.
   are compared in name order and the indices by the elements they select, so `[4, 5, 6]` and `4:6`
   match and the order in which the names are given does not matter. The list-wide parameters of `p`
   are not copied; its per-particle parameters are, as the New Features item says. The assignment
-  allocates nothing, for a particle of another list and for one on a plain vector.
+  allocates nothing when no memory is shared, as for a particle of another list and for one on a
+  plain vector.
 - **`h5save` throws an `ArgumentError` for a variable index that is not an integer, a unit range
   or a vector of consecutive integers**, before it writes anything. It wrote the first and the
   last index only, so a variable `x = 1:2:5` or `x = [1, 4]` read back as `1:5` or `1:4`, a

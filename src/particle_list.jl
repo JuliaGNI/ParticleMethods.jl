@@ -258,7 +258,7 @@ function Base.setindex!(pl::ParticleList, p::Particle, i::Integer)
         "the layout of the particle, with the variables $(keys(p.views)), differs from the " *
         "layout of the list, $(pl.indices)"))
     slices = _particle_slices(pl.pparams, i)
-    pvalues = _particle_values(slices, p)
+    pvalues = _unalias_values(_particle_values(slices, p), slices, state)
     p.state === state || (state .= p.state)
     map((s, v) -> (s === v || (s .= v); nothing), slices, pvalues)
     return pl
@@ -276,6 +276,16 @@ function _particle_values(slices::NamedTuple{N}, p::Particle) where {N}
         "expected $(map(size, slices))"))
     return pvalues
 end
+
+# A value that shares memory with the column or with the slice of another parameter is copied
+# before anything is written, so that no write changes a value read after it; a value that is its
+# own slice is left as it is.
+function _unalias_values(pvalues::NamedTuple, slices::NamedTuple, state)
+    targets = (state, values(slices)...)
+    map((s, v) -> s === v ? v : _unalias(v, targets), slices, pvalues)
+end
+_unalias(v, ::Tuple{}) = v
+_unalias(v, targets::Tuple) = _unalias(Base.unalias(first(targets), v), Base.tail(targets))
 
 Base.setindex!(pl::ParticleList, X, i, j) = setindex!(pl.list, X, i, j)
 
