@@ -46,10 +46,9 @@
 - **evidence:** The writer passes each list-wide parameter to HDF5 as it is, and HDF5 writes
   only arrays with the strides of an `Array`. The constructor accepts these values, and the save
   fails after it has written `variables` and part of `parameters`, so the group holds part of a
-  list and a second save needs `overwrite = true`. The writer of
-  the per-particle parameters converts each one with `convert(Array, …)` first. Probe on Julia
-  1.13 with `m = [1.0 2.0; 3.0 4.0]` and `parameters = (a = a,)`, on `ac2341f` and on the head of
-  this branch alike:
+  list and a second save needs `overwrite = true`. The writer of the per-particle parameters
+  converts each one with `convert(Array, …)` first. Probe on Julia 1.13 with
+  `m = [1.0 2.0; 3.0 4.0]` and `parameters = (a = a,)`, on `ac2341f` and on `2aca02d` alike:
 
   ```
   row view: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
