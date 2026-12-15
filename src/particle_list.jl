@@ -53,7 +53,8 @@ element type, so a later write to the caller's array shows in the list. `pl.w` i
 the particle `pl[i]` has the parameter `w` as the view `selectdim(pl.w, ndims(pl.w), i)`: a
 `1 × np` matrix gives each particle a vector of length one, as a variable `w = 3:3` does, and a
 vector gives a zero-dimensional view, as a variable `w = 3` does. A write through the view
-changes the list's array.
+changes the list's array. The caller must not resize a stored array, for example with `push!` or
+`resize!`: the list checks the length of its last axis only when it is built.
 
 `species` is the table of particle species, each a [`Species`](@ref) with a charge and a mass, and
 `speciesindex` gives the species of each particle as an index into that table. The list stores a
