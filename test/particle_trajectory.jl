@@ -114,6 +114,12 @@ end
             ttraj = ParticleTrajectory(file, pl, 0.25, 2; path = "/t0")
             @test timesteps(ttraj) == [0.25]
             @test file["t0/t"][1] == 0.25
+
+            # a complex time reads back as itself
+            ctraj = ParticleTrajectory(file, pl, 0.0im, 1; path = "/complex")
+            push!(ctraj, pl, 1 + 2im)
+            @test timesteps(ParticleTrajectory(file; path = "/complex")) == [0, 1 + 2im]
+            @test timesteps(ctraj) isa Vector{ComplexF64}
         end
     end
 end
@@ -150,6 +156,16 @@ end
             # BigFloat on Julia 1.12 and 1.13; the text depends on the Julia version
             @test_throws Union{MethodError, ErrorException} ParticleTrajectory(
                 file, pl, big(0.0), 2; path = "/big")
+            @test isempty(keys(g))
+            @test !haskey(attributes(g), "nstored")
+
+            # HDF5 stores a struct type as a compound type that reads back as named tuples
+            g = create_group(file, "rational")
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the time type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
+                file, pl, 0 // 1, 2; path = "/rational")
+            qpl = ParticleList(fill(1 // 2, 2, 3); variables = (x = 1, v = 2))
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
+                file, qpl, 0.0, 2; path = "/rational")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
 
@@ -234,6 +250,23 @@ end
             push!(traj, m, Inf)
             @test isequal(traj[end].list, m)
             @test timesteps(traj)[end] == Inf
+
+            # a matrix of an abstract element type is converted to the element type
+            untyped = Matrix{Any}(fill(T(8), 7, 4))
+            push!(traj, untyped, 0.8)
+            @test traj[end].list == fill(T(8), 7, 4)
+            @test length(traj) == 8
+
+            # a matrix that does not convert throws before anything is written, also before
+            # the datasets grow
+            @test size(file["particles"]) == (7, 4, 8)
+            @test_throws Regex("^InexactError: $T\\(1\\.0(f0)? \\+ 1\\.0(f0)?im\\)\$") push!(
+                traj, fill(T(1) + im, 7, 4), 0.9)
+            @test_throws Regex("^MethodError: Cannot `convert` an object of type Symbol to an " *
+                               "object of type $T\\n") push!(traj, fill(:a, 7, 4), 0.9)
+            @test length(traj) == 8
+            @test size(file["particles"]) == (7, 4, 8)
+            @test size(file["t"]) == (8,)
         end
 
         # an uncommitted slice is written over by the next step

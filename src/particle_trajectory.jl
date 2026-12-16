@@ -29,7 +29,9 @@ anything for `nsteps < 1`, and for a group that holds one or more of the objects
 `variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory, or
 that has an attribute `nstored`. A group that holds other objects keeps them. A list that
 `h5save` refuses throws the error of `h5save`, and an element type of the list or of `t₀` that
-HDF5 cannot store throws the error of HDF5, both before anything is written.
+HDF5 cannot store throws the error of HDF5. An element type of the list or of `t₀` that HDF5
+stores as a compound type, such as `Rational{Int}`, reads back as named tuples, so it throws an
+`ArgumentError`. Each of these errors is thrown before anything is written.
 
 The second form opens the trajectory of the group `path`: read-only on a file opened `"r"`, and for
 `push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do
@@ -72,6 +74,11 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
     pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
     ptype = datatype(T)
     ttype = datatype(typeof(t₀))
+    for (kind, S) in (("element type", T), ("time type", typeof(t₀)))
+        _compound(S) && throw(ArgumentError(
+            "a ParticleTrajectory cannot store the $kind $S, which HDF5 stores as a compound " *
+            "type that reads back as named tuples"))
+    end
 
     group = _create_group(h5, path)
     any(name -> haskey(group, name), _TRAJECTORY_OBJECTS) && throw(ArgumentError(
@@ -130,7 +137,8 @@ of `particles` is written first, then `t`, then the counter `nstored`, and then,
 A matrix whose size is not the `(nd, np)` of the trajectory throws a `DimensionMismatch`, and a time
 that does not convert to the time type of the trajectory an `InexactError`, both before anything is
 written. `push!` does not compare the variables, parameters or species of `pl` with those of the
-file. The matrix is converted to the element type of the trajectory.
+file. The matrix is converted to the element type of the trajectory before anything is written, so
+a matrix of element type `Any` is stored, and one that does not convert throws.
 """
 function Base.push!(traj::ParticleTrajectory, pl::ParticleList, t)
     push!(traj, pl.list, t)
@@ -142,11 +150,13 @@ function Base.push!(
     size(state) == (nd, np) || throw(DimensionMismatch(
         "a state of size $(size(state)) cannot be pushed to a ParticleTrajectory of size " *
         "$((nd, np))"))
+    # HDF5 writes an array of a concrete element type only
+    data = convert(Matrix{T}, state)::Matrix{T}
     tk = convert(TT, t)
     k = length(traj) + 1
     k > size(traj.particles, 3) && set_extent_dims(traj.particles, (nd, np, k))
     k > length(traj.t) && set_extent_dims(traj.t, (k,))
-    traj.particles[:, :, k] = state
+    traj.particles[:, :, k] = data
     traj.t[k] = tk
     counter = attributes(traj.group)["nstored"]
     write(counter, k)
