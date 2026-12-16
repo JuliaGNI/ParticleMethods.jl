@@ -67,6 +67,14 @@ end
                 @test !haskey(attributes(g), "nstored")
             end
 
+            # a group that holds only the counter of a trajectory
+            g = create_group(file, "counter")
+            attrs(g)["nstored"] = 7
+            @test_throws r"^ArgumentError: the group \"/counter\" has an attribute nstored" ParticleTrajectory(
+                file, pl, zero(T), 3; path = "/counter")
+            @test isempty(keys(g))
+            @test read_attribute(g, "nstored") == 7
+
             # a group that holds other objects takes the trajectory and keeps them
             g = create_group(file, "fields")
             g["E"] = [1.0, 2.0]
@@ -137,9 +145,12 @@ end
     mktempdir() do dir
         h5open(joinpath(dir, "traj.h5"), "w") do file
             g = create_group(file, "big")
-            # the error comes from HDF5's `datatype`, and its text depends on the Julia version
+            # HDF5's `datatype` throws a MethodError for a type that it cannot convert, or an
+            # ErrorException where `sizeof` of a field type fails, as for the `Memory` field of a
+            # BigFloat on Julia 1.12 and 1.13; the text depends on the Julia version
             # ast-grep-ignore: test-throws-bare-type
-            @test_throws Exception ParticleTrajectory(file, pl, big(0.0), 2; path = "/big")
+            @test_throws Union{MethodError, ErrorException} ParticleTrajectory(
+                file, pl, big(0.0), 2; path = "/big")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
 
@@ -302,6 +313,16 @@ end
             @test size(traj[2:1]) == (7, 4, 0)
             @test traj[2:1] isa Array{T, 3}
             @test size(traj[10:9]) == (7, 4, 0)
+            @test size(traj[0:-1]) == (7, 4, 0)
+
+            # a unit range of any integer type
+            for s in (Int32(2):Int32(3), UInt(2):UInt(3), UInt8(2):UInt8(3), big(2):big(3))
+                @test traj[s] == r
+                @test traj[s] isa Array{T, 3}
+            end
+            @test traj[Base.OneTo(Int32(3))] == traj[1:3]
+            @test traj[UInt8(2):UInt8(2)] == traj[2:2]
+            @test size(traj[Int32(2):Int32(1)]) == (7, 4, 0)
 
             outside(i) = Regex("^BoundsError: attempt to access (ParticleMethods\\.)?ParticleTrajectory\\{.*\\} " *
                                "at index \\[\\Q$i\\E\\]\$")
@@ -309,6 +330,8 @@ end
             @test_throws outside(0) traj[0]
             @test_throws outside(3:4) traj[3:4]
             @test_throws outside(0:2) traj[0:2]
+            @test_throws outside(Int32(3):Int32(4)) traj[Int32(3):Int32(4)]
+            @test_throws outside(UInt(3):UInt(4)) traj[UInt(3):UInt(4)]
 
             @test firstindex(traj) == 1
             @test lastindex(traj) == 3

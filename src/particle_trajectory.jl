@@ -26,8 +26,8 @@ The first form creates the trajectory: it writes the fixed data of `pl`, creates
 `nstored = 1`. The chunk of `particles` is one step, `(max(nd, 1), max(np, 1), 1)`, or the keyword
 `chunk`; the chunk of `t` is `(min(nsteps, 1024),)`. It throws an `ArgumentError` before it writes
 anything for `nsteps < 1`, and for a group that holds one or more of the objects `particles`, `t`,
-`variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory. A
-group that holds other objects keeps them. A list that `h5save` refuses throws the error of
+`variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory, or
+that has an attribute `nstored`. A group that holds other objects keeps them. A list that `h5save` refuses throws the error of
 `h5save`, and an element type of the list or of `t₀` that HDF5 cannot store throws the error of
 HDF5, both before anything is written.
 
@@ -77,6 +77,8 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
     any(name -> haskey(group, name), _TRAJECTORY_OBJECTS) && throw(ArgumentError(
         "the group \"$path\" holds objects of a ParticleList or a ParticleTrajectory; a " *
         "ParticleTrajectory needs a group without $(_TRAJECTORY_OBJECTS)"))
+    haskey(attributes(group), "nstored") && throw(ArgumentError(
+        "the group \"$path\" has an attribute nstored, the counter of a ParticleTrajectory"))
 
     particles = create_dataset(
         group, "particles", ptype, ((nd, np, nsteps), (nd, np, -1)); chunk = pchunk)
@@ -190,7 +192,10 @@ end
 
 function Base.getindex(traj::ParticleTrajectory{T}, r::AbstractUnitRange) where {T}
     isempty(r) || (first(r) ≥ 1 && last(r) ≤ length(traj)) || throw(BoundsError(traj, r))
-    convert(Array{T, 3}, traj.particles[:, :, r])
+    nd, np = size(traj.particles)
+    isempty(r) && return Array{T, 3}(undef, nd, np, 0)
+    # HDF5 selects a hyperslab only with ranges of `Int`
+    convert(Array{T, 3}, traj.particles[:, :, UnitRange{Int}(r)])::Array{T, 3}
 end
 
 """
