@@ -120,6 +120,14 @@ end
             @test HDF5.get_chunk(file["exact/t"]) == (1024,)
             ParticleTrajectory(file, pl, 0.0, 2; chunk = (7, 2, 1), path = "/chunk")
             @test HDF5.get_chunk(file["chunk/particles"]) == (7, 2, 1)
+
+            # a step count of an integer type other than `Int`
+            for n in (Int32(3), UInt8(3), big(3))
+                traj = ParticleTrajectory(file, pl, 0.0, n; path = "/n_$(typeof(n))")
+                @test size(file["n_$(typeof(n))/particles"]) == (7, 4, 3)
+                @test HDF5.get_chunk(file["n_$(typeof(n))/t"]) == (3,)
+                @test length(traj) == 1
+            end
         end
     end
 end

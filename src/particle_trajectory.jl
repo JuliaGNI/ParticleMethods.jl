@@ -37,9 +37,10 @@ have three dimensions, throws an `ArgumentError`. [`h5load`](@ref)`(ParticleTraj
 is the same.
 
 With `flush = true`, the constructor flushes the file after step 1 and `push!` after each step, so
-a crash loses at most the step in progress. The trajectory holds the open group and datasets; it does not own the file, which the
-caller opens and closes. `traj[k]` reads step `k` as a [`ParticleList`](@ref), and `traj[r]` reads
-the steps of the unit range `r` as an array. A `ParticleTrajectory` is not an `AbstractVector`.
+a crash loses at most the step in progress. The trajectory holds the open group and datasets; it
+does not own the file, which the caller opens and closes. `traj[k]` reads step `k` as a
+[`ParticleList`](@ref), and `traj[r]` reads the steps of the unit range `r` as an array. A
+`ParticleTrajectory` is not an `AbstractVector`.
 
 A restart opens the file with `"r+"`, opens the trajectory, builds its state from `traj[end]`, and
 continues with `push!`.
@@ -65,6 +66,7 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
         path::AbstractString = "/", chunk = nothing, flush::Bool = true) where {T}
     nsteps ≥ 1 ||
         throw(ArgumentError("a ParticleTrajectory needs nsteps ≥ 1, got $nsteps"))
+    nsteps = Int(nsteps) # HDF5 takes the dimensions of a dataset as tuples of `Int`
     bounds = _check_fixed(pl)
     nd, np = size(pl)
     pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
@@ -157,14 +159,16 @@ end
 Return the number of steps of `traj`, the initial step included: the attribute `nstored` of its
 group, read from the file.
 """
-Base.length(traj::ParticleTrajectory) = Int(read_attribute(traj.group, "nstored"))
+Base.length(traj::ParticleTrajectory) = Int(read_attribute(traj.group, "nstored"))::Int
 
 """
     timesteps(traj::ParticleTrajectory)
 
 Return the times of the steps of `traj`, `t[1:length(traj)]`, as a vector of the type of `t₀`.
 """
-timesteps(traj::ParticleTrajectory) = traj.t[1:length(traj)]
+function timesteps(traj::ParticleTrajectory{T, TT}) where {T, TT}
+    convert(Vector{TT}, traj.t[1:length(traj)])::Vector{TT}
+end
 
 """
     traj[k::Integer] -> ParticleList
@@ -181,7 +185,7 @@ function Base.getindex(traj::ParticleTrajectory{T}, k::Integer) where {T}
     fixed = traj.fixed
     owned = (parameters = map(copy, fixed.parameters),
         particle_parameters = map(copy, fixed.particle_parameters))
-    ParticleList(convert(Matrix{T}, traj.particles[:, :, k]); merge(fixed, owned)...)
+    ParticleList(convert(Matrix{T}, traj.particles[:, :, k])::Matrix{T}; merge(fixed, owned)...)
 end
 
 function Base.getindex(traj::ParticleTrajectory{T}, r::AbstractUnitRange) where {T}
