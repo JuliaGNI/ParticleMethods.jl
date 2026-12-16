@@ -53,22 +53,28 @@ makes it worth keeping.
   `t₀`, both unlimited along the last axis; it writes `pl.list` and `t₀` as step 1. The attribute
   `nstored` counts the steps written: `push!(traj, pl, t)` and `push!(traj, state, t)` write the
   next slice and its time, then the counter, then flush the file, and grow both datasets by one
-  step when they are full. `push!` first converts the state matrix to the element type of the
-  trajectory, so a `Matrix{Any}` of numbers is stored, and a matrix that does not convert throws the
-  error of `convert` before the datasets grow. A step is committed only by the counter: the slices
-  after `nstored` are not part of the trajectory, and no committed step is written again. An HDF5
-  I/O failure while a step is written can still leave the datasets larger than `nstored` steps, and
-  the next `push!` then overwrites the uncommitted slice. `length(traj)` is the counter,
-  `timesteps(traj)` the times, `traj[k]` step `k` as a new `ParticleList`, and `traj[r]` the
-  matrices of a unit range as one array. `ParticleTrajectory(h5; path)` and
-  `h5load(ParticleTrajectory, h5; path)` open a trajectory again, to read it or to continue it
-  after a restart. The constructor throws an `ArgumentError` for `nsteps < 1`, for a group that
-  holds a list or a trajectory, and for an element type or a time type that HDF5 stores as a
-  compound type, such as `Rational{Int}`, which would read back as named tuples. `push!` converts
-  the matrix to the element type of the trajectory, so a matrix of element type `Any` is stored,
-  and throws a `DimensionMismatch` for a matrix of another size. Each error is thrown before
-  anything is written. `ParticleList(h5, path)` throws an `ArgumentError` for a group
-  that holds a trajectory.
+  step when they are full. `push!` converts the state matrix to the element type of the trajectory
+  before anything is written, so a `Matrix{Any}` of numbers is stored, and a matrix that does not
+  convert throws the error of `convert` before the datasets grow; a matrix of another size throws a
+  `DimensionMismatch`. A step is committed only by the counter: the slices after `nstored` are not
+  part of the trajectory, and no committed step is written again. An HDF5 I/O failure while a step
+  is written can still leave the datasets larger than `nstored` steps, and the next `push!` then
+  overwrites the uncommitted slice. `length(traj)` is the counter, `timesteps(traj)` the times,
+  `traj[k]` step `k` as a new `ParticleList`, and `traj[r]` the matrices of a unit range as one
+  array. `ParticleTrajectory(h5; path)` and `h5load(ParticleTrajectory, h5; path)` open a
+  trajectory again, to read it or to continue it after a restart. A reopened trajectory takes the
+  time type that HDF5 reads, so a trajectory of `String` times takes new steps after a restart.
+  `h5load(ParticleTrajectory, fpath)` with a file path throws an `ArgumentError`, because the
+  file-path form closes the file before it returns; open the file and pass the handle. The
+  constructor throws an `ArgumentError` for `nsteps < 1`, for a group that holds a list or a
+  trajectory or has the attribute `nstored`, and for an element type or a time type that HDF5
+  stores as a compound type, such as `Rational{Int}`, which would read back as named tuples; a
+  `Complex` time with an HDF5 number type as real type is stored and reads back. The constructor
+  throws each of these errors before anything is written. `ParticleList(h5, path)` throws an
+  `ArgumentError` for a group that holds a trajectory, and so does `h5save`, also with
+  `overwrite = true`, before it writes or deletes anything: the replacement would delete the list
+  objects of a trajectory and keep its counter, and the next `push!` on the open trajectory would
+  lose its step without an error.
 
 ### Breaking Changes
 
@@ -173,9 +179,13 @@ makes it worth keeping.
   read back was not `==` the list saved, and a scalar of such a type threw partway, after
   `variables` and part of `parameters` were written. A complex element type whose real type is an
   HDF5 number type, such as `ComplexF64`, `ComplexF32` or `Complex{Bool}`, is written and reads
-  back as itself. The check covers the element type only: a value that HDF5 has a datatype for but
-  does not write as it is, a strided view, a lazy transpose, a range or a `BitArray` (K6), still
-  fails partway.
+  back as itself.
+- **`h5save` writes a list-wide parameter that is a strided view, a lazy transpose, a range or a
+  `BitArray`** (K6). HDF5 writes only arrays with the strides of an `Array`, so the save threw
+  after it had written part of the group. It now writes such a parameter as `convert(Array, …)`,
+  as it already wrote the per-particle parameters, and the parameter reads back as an `Array`, a
+  `BitVector` as a `Vector{Bool}`. The constructor of `ParticleTrajectory` writes its parameters
+  the same way.
 - **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
   parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
   The list now stores its parameters in name order, as it already stored its variables.
