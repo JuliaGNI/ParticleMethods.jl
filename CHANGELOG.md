@@ -53,15 +53,25 @@ makes it worth keeping.
   `t₀`, both unlimited along the last axis; it writes `pl.list` and `t₀` as step 1. The attribute
   `nstored` counts the steps written: `push!(traj, pl, t)` and `push!(traj, state, t)` write the
   next slice and its time, then the counter, then flush the file, and grow both datasets by one
-  step when they are full. A step is committed only by the counter, so a write that fails before it
-  leaves the trajectory as it was, and no committed step is written again. `length(traj)` is the
-  counter, `timesteps(traj)` the times, `traj[k]` step `k` as a new `ParticleList`, and `traj[r]`
-  the matrices of a unit range as one array. `ParticleTrajectory(h5; path)` and
+  step when they are full. `push!` first converts the state matrix to the element type of the
+  trajectory, so a `Matrix{Any}` of numbers is stored, and a matrix that does not convert throws the
+  error of `convert` before the datasets grow. A step is committed only by the counter: the slices
+  after `nstored` are not part of the trajectory, and no committed step is written again. An HDF5
+  I/O failure while a step is written can still leave the datasets larger than `nstored` steps, and
+  the next `push!` then overwrites the uncommitted slice. `length(traj)` is the counter,
+  `timesteps(traj)` the times, `traj[k]` step `k` as a new `ParticleList`, and `traj[r]` the
+  matrices of a unit range as one array. `ParticleTrajectory(h5; path)` and
   `h5load(ParticleTrajectory, h5; path)` open a trajectory again, to read it or to continue it
-  after a restart. The constructor throws an `ArgumentError` for `nsteps < 1` and for a group that
-  holds a list or a trajectory, and `push!` a `DimensionMismatch` for a matrix of another size,
-  each before anything is written. `ParticleList(h5, path)` throws an `ArgumentError` for a group
-  that holds a trajectory.
+  after a restart; `h5load(ParticleTrajectory, fpath)` with a file path throws an `ArgumentError`,
+  because the file would be closed before the trajectory is returned, so open the file and pass the
+  handle. The constructor throws an `ArgumentError` for `nsteps < 1`, for a group that holds a list
+  or a trajectory, and for an element type of the list or a type of `t₀` that HDF5 stores as a
+  compound type, such as `Rational`, which reads back as named tuples. `push!` throws a
+  `DimensionMismatch` for a matrix of another size, each before anything is written.
+  `ParticleList(h5, path)` throws an `ArgumentError` for a group that holds a trajectory. The
+  constructor inherits the partial write of `h5save` for a list-wide parameter that is a strided
+  view (K6), and `h5save` of a list with a compound element type writes a list that does not read
+  back (K9).
 
 ### Breaking Changes
 
