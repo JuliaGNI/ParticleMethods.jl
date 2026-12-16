@@ -148,7 +148,6 @@ end
             # HDF5's `datatype` throws a MethodError for a type that it cannot convert, or an
             # ErrorException where `sizeof` of a field type fails, as for the `Memory` field of a
             # BigFloat on Julia 1.12 and 1.13; the text depends on the Julia version
-            # ast-grep-ignore: test-throws-bare-type
             @test_throws Union{MethodError, ErrorException} ParticleTrajectory(
                 file, pl, big(0.0), 2; path = "/big")
             @test isempty(keys(g))
