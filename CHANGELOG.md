@@ -46,6 +46,22 @@ makes it worth keeping.
   list without per-particle parameters. The group is one of the objects that make a group hold a
   list, so a save into a group that holds only `particle_parameters` throws an `ArgumentError`
   unless it passes `overwrite = true`.
+- **`ParticleTrajectory` stores a particle list time step by time step** in one group of an HDF5
+  file. `ParticleTrajectory(h5, pl, t₀, nsteps; path, chunk, flush)` writes the variables,
+  parameters, per-particle parameters and species of `pl` once, as `h5save` writes them, and
+  creates the dataset `particles` of size `(nd, np, nsteps)` and the dataset `t` of the type of
+  `t₀`, both unlimited along the last axis; it writes `pl.list` and `t₀` as step 1. The attribute
+  `nstored` counts the steps written: `push!(traj, pl, t)` and `push!(traj, state, t)` write the
+  next slice and its time, then the counter, then flush the file, and grow both datasets by one
+  step when they are full. A step is committed only by the counter, so a write that fails before it
+  leaves the trajectory as it was, and no committed step is written again. `length(traj)` is the
+  counter, `timesteps(traj)` the times, `traj[k]` step `k` as a new `ParticleList`, and `traj[r]`
+  the matrices of a unit range as one array. `ParticleTrajectory(h5; path)` and
+  `h5load(ParticleTrajectory, h5; path)` open a trajectory again, to read it or to continue it
+  after a restart. The constructor throws an `ArgumentError` for `nsteps < 1` and for a group that
+  holds a list or a trajectory, and `push!` a `DimensionMismatch` for a matrix of another size,
+  each before anything is written. `ParticleList(h5, path)` throws an `ArgumentError` for a group
+  that holds a trajectory.
 
 ### Breaking Changes
 
@@ -183,7 +199,7 @@ makes it worth keeping.
 - **`==` on two lists compares `list`, `indices`, `params`, `pparams`, `species` and
   `speciesindex`**, the fields that determine the others, instead of every particle and view as
   well; the table above gives the time.
-- **`ParticleMethods` imports the four HDF5 names it uses** instead of all names that HDF5
+- **`ParticleMethods` imports the HDF5 names it uses** instead of all names that HDF5
   exports.
 - **`propertynames` of a `Particle` and of a `ParticleList` lists the variables and the
   parameters**, then the fields. It listed the fields only, although every variable and parameter
