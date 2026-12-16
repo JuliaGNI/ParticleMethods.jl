@@ -31,7 +31,8 @@ that has an attribute `nstored`, and for an element type of the list or a type o
 stores as a compound type, such as `Rational`, which reads back as named tuples. A group that
 holds other objects keeps them. A list that `h5save` refuses throws the error of `h5save`, and an
 element type of the list or of `t₀` that HDF5 cannot store throws the error of HDF5, both before
-anything is written.
+anything is written. A list-wide parameter that HDF5 cannot write as it is, such as a strided view
+or a range, throws after part of the group is written, as in `h5save`.
 
 The second form opens the trajectory of the group `path`: read-only on a file opened `"r"`, and for
 `push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do
@@ -120,10 +121,17 @@ end
 
 Open the [`ParticleTrajectory`](@ref) of the group `path` of the HDF5 file or group `h5`. It is
 `ParticleTrajectory(h5; path)`. GeometricBase's file-path form `h5load(T, fpath)` closes the file
-before it returns, so open the file yourself and call this form.
+before it returns, so `h5load(ParticleTrajectory, fpath)` throws an `ArgumentError`; open the file
+yourself and call this form.
 """
 function h5load(::Type{ParticleTrajectory}, h5::H5DataStore; path::AbstractString = "/")
     ParticleTrajectory(h5; path = path)
+end
+
+function h5load(::Type{ParticleTrajectory}, fpath::AbstractString, args...; kwargs...)
+    throw(ArgumentError(
+        "h5load(ParticleTrajectory, \"$fpath\") would close the file before it returns; open " *
+        "the file with h5open and call h5load(ParticleTrajectory, h5; path)"))
 end
 
 """

@@ -37,6 +37,12 @@
   `PermutedDimsArray(m, (2, 1))` and `range` is `1:3`. A `BitVector`, `parameters = (a =
   trues(3),)`, fails on the same call:
   `MethodError: no method matching strides(::BitVector); left ["parameters", "variables"]`.
+  `ParticleTrajectory(h5, pl, t₀, nsteps)` writes the fixed data with the same code, after it has
+  created `particles` and `t`. With `parameters = (a = view(m, 1, :),)` it throws the same
+  `ArgumentError` and leaves `["parameters", "particles", "t", "variables"]` in the group, without
+  the attribute `nstored`, so the group neither opens as a trajectory nor takes a new one. Writing
+  each list-wide array parameter as `convert(Array, …)`, as the per-particle parameters are
+  written, stores and reads back all five values above (probe on Julia 1.13, HDF5 0.17.5).
 - **kind:** defect
 - **found:** 2026-12-14
 
@@ -56,3 +62,18 @@
   holds on `ac2341f`.
 - **kind:** defect
 - **found:** 2026-12-14
+
+### K9 · `h5save` writes a list whose element type HDF5 stores as a compound type, and the list does not read back.
+
+- **location:** `src/particle_list.jl` `function _check_fixed(p::ParticleList)`
+- **evidence:** `_check_fixed` refuses a compound element type of a parameter, but not of the list
+  itself. HDF5 writes a `Rational{Int}` list, and the species charge and mass of that type, as
+  compound types, which read back as named tuples. Probe on Julia 1.13, HDF5 0.17.5:
+  `h5save(h5, ParticleList(Rational{Int}[1//2 1//3; 1//4 1//5]; variables = (x = 1, v = 2)); path = "/r")`
+  succeeds, `eltype(h5["r/particles"])` is `@NamedTuple{num::Int64, den::Int64}`, and
+  `ParticleList(h5, "/r")` throws
+  `MethodError: no method matching zero(::Type{@NamedTuple{num::Int64, den::Int64}})`.
+  `ParticleTrajectory` refuses such an element type before it writes anything; the fix is the same
+  refusal in `_check_fixed`, which `h5save` shares.
+- **kind:** defect
+- **found:** PR #31

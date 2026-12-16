@@ -447,10 +447,18 @@ end
 
             @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory" ParticleList(
                 file, "/traj")
-            @test_throws r"ParticleTrajectory" h5load(ParticleList, file; path = "/traj")
+            @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory" h5load(
+                ParticleList, file; path = "/traj")
         end
-        @test_throws r"ParticleTrajectory" ParticleList(f, "/traj")
+        @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory" ParticleList(
+            f, "/traj")
         # the list beside it still loads
         @test ParticleList(f, "/list") == pl
+
+        # the file-path form of h5load would return a trajectory of a closed file
+        @test_throws r"^ArgumentError: h5load\(ParticleTrajectory, \".*\"\) would close the file before it returns" h5load(
+            ParticleTrajectory, f)
+        @test_throws r"^ArgumentError: h5load\(ParticleTrajectory, \".*\"\) would close the file" h5load(
+            ParticleTrajectory, f; path = "/traj")
     end
 end
