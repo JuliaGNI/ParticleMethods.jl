@@ -72,7 +72,8 @@ The third form stacks positions `x`, velocities `v` and weights `w`, and defines
 `x`, `v`, `z` (positions and velocities) and `w`. Each of `x`, `v` and `w` is a matrix with one
 column per particle, or, if all three are vectors, a single row with one entry per particle. A
 vector beside matrices is the column of a single particle. The last two forms read a list that
-[`h5save`](@ref) wrote, from a group `path` of an HDF5 file or from the file at `fpath`.
+[`h5save`](@ref) wrote, from a group `path` of an HDF5 file or from the file at `fpath`. A group
+that holds a [`ParticleTrajectory`](@ref) throws an `ArgumentError`.
 """
 struct ParticleList{T, ST <: AbstractMatrix{T}, VT <: NamedTuple, PT <: NamedTuple,
     VART <: NamedTuple, IND <: NamedTuple, SIT <: AbstractVector{Int}, PPT <: NamedTuple}
@@ -379,9 +380,16 @@ end
 
 function ParticleList(h5::H5DataStore, path::AbstractString = "/")
     group = h5[path]
+    particles = group["particles"]
+    ndims(particles) == 3 && throw(ArgumentError(
+        "the group \"$path\" holds a ParticleTrajectory, whose particles have one slice per " *
+        "time step; read it with ParticleTrajectory(h5; path)"))
+    ParticleList(read(particles); _read_fixed(group)...)
+end
 
-    particles = read(group["particles"])
-
+# The variables, parameters, per-particle parameters and species that `_write_fixed` wrote to
+# `group`, as the keyword arguments of `ParticleList(list; …)`.
+function _read_fixed(group)
     vars = group["variables"]
     variables = (; (Symbol(k) => _bounds_to_indices(read(vars[k])) for k in keys(vars))...)
 
@@ -403,8 +411,7 @@ function ParticleList(h5::H5DataStore, path::AbstractString = "/")
         (;)
     end
 
-    ParticleList(particles; variables = variables, parameters = params,
-        particle_parameters = pparams, skwargs...)
+    (variables = variables, parameters = params, particle_parameters = pparams, skwargs...)
 end
 
 function ParticleList(fpath::AbstractString, path::AbstractString = "/")
@@ -449,11 +456,7 @@ type is a number type of HDF5, such as `ComplexF64`, is written and reads back a
 """
 function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
         overwrite::Bool = false)
-    bounds = map(_index_bounds, p.indices)
-    foreach(_check_link_name, (keys(p.indices)..., keys(p.params)..., keys(p.pparams)...))
-    foreach((n, x) -> _check_parameter("parameter", n, x), keys(p.params), values(p.params))
-    foreach((n, x) -> _check_parameter("per-particle parameter", n, x), keys(p.pparams),
-        values(p.pparams))
+    bounds = _check_fixed(p)
 
     group = _create_group(h5, path)
     objects = ("particles", "variables", "parameters", "particle_parameters", "species")
@@ -465,6 +468,24 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
         haskey(group, name) && delete_object(group, name)
     end
 
+    _write_fixed(group, p, bounds)
+    group["particles"] = p.list
+end
+
+# Check that `_write_fixed` can write the variables, parameters and per-particle parameters of
+# `p`, before anything is written, and return the bounds of the variable indices.
+function _check_fixed(p::ParticleList)
+    bounds = map(_index_bounds, p.indices)
+    foreach(_check_link_name, (keys(p.indices)..., keys(p.params)..., keys(p.pparams)...))
+    foreach((n, x) -> _check_parameter("parameter", n, x), keys(p.params), values(p.params))
+    foreach((n, x) -> _check_parameter("per-particle parameter", n, x), keys(p.pparams),
+        values(p.pparams))
+    return bounds
+end
+
+# Write the groups `variables`, `parameters`, `particle_parameters` and `species` of `p` into
+# `group`; `bounds` comes from `_check_fixed(p)`. `h5save` and `ParticleTrajectory` share it.
+function _write_fixed(group, p::ParticleList, bounds)
     vars = create_group(group, "variables")
     params = create_group(group, "parameters")
 
@@ -486,8 +507,7 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
     sgroup["charge"] = charge.(p.species)
     sgroup["mass"] = mass.(p.species)
     sgroup["index"] = convert(Vector{Int}, p.speciesindex)
-
-    group["particles"] = p.list
+    return nothing
 end
 
 # HDF5 writes a value by the datatype that `datatype` gives for it, and `datatype` throws for an
