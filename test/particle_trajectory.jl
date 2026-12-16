@@ -160,6 +160,17 @@ end
                 file, bad, 0.0, 2; path = "/badname")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
+
+            # a compound element type or time type, which reads back as named tuples
+            g = create_group(file, "rational")
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the time type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
+                file, pl, 0 // 1, 2; path = "/rational")
+            rpl = ParticleList(Rational{Int}[1//2 1//3; 1//4 1//5]; variables = (
+                x = 1, v = 2))
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
+                file, rpl, 0.0, 2; path = "/rational")
+            @test isempty(keys(g))
+            @test !haskey(attributes(g), "nstored")
         end
     end
 end
@@ -227,6 +238,18 @@ end
             push!(traj, view(fill(6.0, 8, 5), 1:7, 1:4), 0.5)
             @test traj[6].list == fill(T(6), 7, 4)
             @test length(traj) == 6
+
+            # a matrix of an abstract element type is converted, and a matrix that does not
+            # convert throws before the datasets grow
+            push!(traj, Matrix{Any}(fill(T(7), 7, 4)), 0.55)
+            @test traj[7].list == fill(T(7), 7, 4)
+            @test length(traj) == 7
+            @test size(file["particles"]) == (7, 4, 7)
+            @test_throws r"^MethodError: Cannot `convert` an object of type Symbol" push!(
+                traj, fill(:a, 7, 4), 0.6)
+            @test length(traj) == 7
+            @test size(file["particles"]) == (7, 4, 7)
+            @test size(file["t"]) == (7,)
 
             # non-finite values are stored as given
             m = fill(T(1), 7, 4)

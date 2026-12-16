@@ -27,9 +27,11 @@ The first form creates the trajectory: it writes the fixed data of `pl`, creates
 `chunk`; the chunk of `t` is `(min(nsteps, 1024),)`. It throws an `ArgumentError` before it writes
 anything for `nsteps < 1`, and for a group that holds one or more of the objects `particles`, `t`,
 `variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory, or
-that has an attribute `nstored`. A group that holds other objects keeps them. A list that
-`h5save` refuses throws the error of `h5save`, and an element type of the list or of `t₀` that
-HDF5 cannot store throws the error of HDF5, both before anything is written.
+that has an attribute `nstored`, and for an element type of the list or a type of `t₀` that HDF5
+stores as a compound type, such as `Rational`, which reads back as named tuples. A group that
+holds other objects keeps them. A list that `h5save` refuses throws the error of `h5save`, and an
+element type of the list or of `t₀` that HDF5 cannot store throws the error of HDF5, both before
+anything is written.
 
 The second form opens the trajectory of the group `path`: read-only on a file opened `"r"`, and for
 `push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do
@@ -70,6 +72,12 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
     bounds = _check_fixed(pl)
     nd, np = size(pl)
     pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
+    for (kind, S) in (("element type", T), ("time type", typeof(t₀)))
+        close(datatype(S)) # HDF5 throws for a type that it cannot store
+        _compound(S) && throw(ArgumentError(
+            "a ParticleTrajectory cannot store the $kind $S, which HDF5 stores as a compound " *
+            "type that reads back as named tuples"))
+    end
     ptype = datatype(T)
     ttype = datatype(typeof(t₀))
 
@@ -127,10 +135,11 @@ of `particles` is written first, then `t`, then the counter `nstored`, and then,
 `flush = true`, the file is flushed. When the datasets hold no further step, `push!` first grows
 `particles` and `t` by one step.
 
-A matrix whose size is not the `(nd, np)` of the trajectory throws a `DimensionMismatch`, and a time
-that does not convert to the time type of the trajectory an `InexactError`, both before anything is
-written. `push!` does not compare the variables, parameters or species of `pl` with those of the
-file. The matrix is converted to the element type of the trajectory.
+The matrix is converted to the element type of the trajectory, and the time to its time type. A
+matrix whose size is not the `(nd, np)` of the trajectory throws a `DimensionMismatch`, and a
+matrix or a time that does not convert throws the error of `convert`, such as an `InexactError`,
+each before anything is written. `push!` does not compare the variables, parameters or species of
+`pl` with those of the file.
 """
 function Base.push!(traj::ParticleTrajectory, pl::ParticleList, t)
     push!(traj, pl.list, t)
@@ -143,10 +152,11 @@ function Base.push!(
         "a state of size $(size(state)) cannot be pushed to a ParticleTrajectory of size " *
         "$((nd, np))"))
     tk = convert(TT, t)
+    slice = convert(Matrix{T}, state)
     k = length(traj) + 1
     k > size(traj.particles, 3) && set_extent_dims(traj.particles, (nd, np, k))
     k > length(traj.t) && set_extent_dims(traj.t, (k,))
-    traj.particles[:, :, k] = state
+    traj.particles[:, :, k] = slice
     traj.t[k] = tk
     counter = attributes(traj.group)["nstored"]
     write(counter, k)
