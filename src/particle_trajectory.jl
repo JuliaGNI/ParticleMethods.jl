@@ -27,14 +27,14 @@ The first form creates the trajectory: it writes the fixed data of `pl`, creates
 `chunk`; the chunk of `t` is `(min(nsteps, 1024),)`. It throws an `ArgumentError` before it writes
 anything for `nsteps < 1`, and for a group that holds one or more of the objects `particles`, `t`,
 `variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory, or
-that has an attribute `nstored`. A group that holds other objects keeps them. A list that `h5save` refuses throws the error of
-`h5save`, and an element type of the list or of `t₀` that HDF5 cannot store throws the error of
-HDF5, both before anything is written.
+that has an attribute `nstored`. A group that holds other objects keeps them. A list that
+`h5save` refuses throws the error of `h5save`, and an element type of the list or of `t₀` that
+HDF5 cannot store throws the error of HDF5, both before anything is written.
 
 The second form opens the trajectory of the group `path`: read-only on a file opened `"r"`, and for
-`push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do not
-have three dimensions, throws an `ArgumentError`. [`h5load`](@ref)`(ParticleTrajectory, h5; path)`
-is the same.
+`push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do
+not have three dimensions, throws an `ArgumentError`.
+[`h5load`](@ref)`(ParticleTrajectory, h5; path)` is the same.
 
 With `flush = true`, the constructor flushes the file after step 1 and `push!` after each step, so
 a crash loses at most the step in progress. The trajectory holds the open group and datasets; it
@@ -174,7 +174,7 @@ end
 
 """
     traj[k::Integer] -> ParticleList
-    traj[r::AbstractUnitRange] -> Array{T, 3}
+    traj[r::AbstractUnitRange{<:Integer}] -> Array{T, 3}
 
 `traj[k]` reads step `k` of `traj` from the file, as a new [`ParticleList`](@ref) with the
 variables, parameters, per-particle parameters and species of the trajectory. The list owns its
@@ -190,7 +190,8 @@ function Base.getindex(traj::ParticleTrajectory{T}, k::Integer) where {T}
     ParticleList(convert(Matrix{T}, traj.particles[:, :, k])::Matrix{T}; merge(fixed, owned)...)
 end
 
-function Base.getindex(traj::ParticleTrajectory{T}, r::AbstractUnitRange) where {T}
+function Base.getindex(
+        traj::ParticleTrajectory{T}, r::AbstractUnitRange{<:Integer}) where {T}
     isempty(r) || (first(r) ≥ 1 && last(r) ≤ length(traj)) || throw(BoundsError(traj, r))
     nd, np = size(traj.particles)
     isempty(r) && return Array{T, 3}(undef, nd, np, 0)

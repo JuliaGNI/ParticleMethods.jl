@@ -323,6 +323,12 @@ end
             @test traj[UInt8(2):UInt8(2)] == traj[2:2]
             @test size(traj[Int32(2):Int32(1)]) == (7, 4, 0)
 
+            # a unit range of floats is no index, as for an `Array`
+            nomethod = r"^MethodError: no method matching getindex\(::(ParticleMethods\.)?ParticleTrajectory\{.*\}, ::UnitRange\{Float64\}\)"
+            @test_throws nomethod traj[UnitRange(2.0, 3.0)]
+            @test_throws nomethod traj[UnitRange(1.5, 2.5)]
+            @test_throws nomethod traj[UnitRange(2.0, 1.0)]
+
             outside(i) = Regex("^BoundsError: attempt to access (ParticleMethods\\.)?ParticleTrajectory\\{.*\\} " *
                                "at index \\[\\Q$i\\E\\]\$")
             @test_throws outside(4) traj[4]
