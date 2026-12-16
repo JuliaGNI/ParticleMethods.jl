@@ -4,7 +4,7 @@ using HDF5
 using ParticleMethods
 using Test
 
-# The list of the spec: 7 rows and 4 particles, the variables `x = 1:3`, `v = 4:6` and `w = 7`,
+# A list of 7 rows and 4 particles, the variables `x = 1:3`, `v = 4:6` and `w = 7`,
 # a parameter, a per-particle parameter and two species.
 function _fixture(T, list = reshape(T.(1:28), 7, 4))
     ParticleList(list; variables = (x = 1:3, v = 4:6, w = 7), parameters = (a = 2.0,),
