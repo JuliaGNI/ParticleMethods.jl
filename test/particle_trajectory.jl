@@ -120,6 +120,16 @@ end
             push!(ctraj, pl, 1 + 2im)
             @test timesteps(ParticleTrajectory(file; path = "/complex")) == [0, 1 + 2im]
             @test timesteps(ctraj) isa Vector{ComplexF64}
+
+            # a string time, which HDF5 stores as a variable-length string, takes new steps
+            # after the trajectory is opened again
+            straj = ParticleTrajectory(file, pl, "t0", 1; path = "/string")
+            push!(straj, pl, "t1")
+            reopened = ParticleTrajectory(file; path = "/string")
+            @test reopened isa ParticleTrajectory{Float32, String}
+            push!(reopened, pl, "t2")
+            @test timesteps(reopened) == ["t0", "t1", "t2"]
+            @test timesteps(reopened) isa Vector{String}
         end
     end
 end
@@ -437,6 +447,21 @@ end
     end
 end
 
+@testset "list-wide parameters that are not an Array" begin
+    m = [1.0 2.0 3.0; 4.0 5.0 6.0]
+    pl = ParticleList([0.5 1.5 2.5; 3.5 4.5 5.5]; variables = (x = 1, v = 2),
+        parameters = (s = view(m, 1, :), t = transpose(m), r = 1:3))
+    mktempdir() do dir
+        h5open(joinpath(dir, "traj.h5"), "w") do file
+            traj = ParticleTrajectory(file, pl, 0.0, 2)
+            @test traj[1] == pl
+            @test traj[1].s isa Vector{Float64} && traj[1].s == [1.0, 2.0, 3.0]
+            @test traj[1].t isa Matrix{Float64} && traj[1].t == permutedims(m)
+            @test traj[1].r == 1:3
+        end
+    end
+end
+
 @testset "the wrong kind of group" begin
     pl = _fixture(Float64)
     mktempdir() do dir
@@ -459,6 +484,19 @@ end
                 file, "/traj")
             @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory" h5load(
                 ParticleList, file; path = "/traj")
+
+            # h5save refuses the group of a trajectory, also with overwrite = true, before it
+            # writes anything, so an open trajectory keeps writing into its own datasets
+            traj = ParticleTrajectory(file; path = "/traj")
+            before = keys(file["traj"])
+            for overwrite in (false, true)
+                @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory, which h5save does not replace" h5save(
+                    file, pl; path = "/traj", overwrite = overwrite)
+                @test keys(file["traj"]) == before
+                @test size(file["traj/particles"]) == (7, 4, 2)
+            end
+            push!(traj, fill(70.0, 7, 4), 1.0)
+            @test ParticleTrajectory(file; path = "/traj")[2].list == fill(70.0, 7, 4)
         end
         @test_throws r"^ArgumentError: the group \"/traj\" holds a ParticleTrajectory" ParticleList(
             f, "/traj")

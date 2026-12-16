@@ -440,9 +440,10 @@ A group that holds one or more of those five objects already holds a list or a
 [`ParticleTrajectory`](@ref), and `h5save` throws an `ArgumentError` before it writes anything,
 unless `overwrite = true`. With `overwrite = true`, the list saved before is deleted before the new
 list is written, so a write that fails partway, for example on a full disk, leaves the group with
-neither list. Of a trajectory, it deletes those five objects and keeps the dataset `t` and the
-attribute `nstored`. Deleting the old list does not shrink the file, and HDF5 need not reuse its
-space, so repeated saves into one file can make it larger.
+neither list. A group that has the attribute `nstored` holds a trajectory, and `h5save` throws an
+`ArgumentError` for it before it writes anything, also with `overwrite = true`, so an open
+trajectory never writes into a group that holds a list. Deleting the old list does not shrink the
+file, and HDF5 need not reuse its space, so repeated saves into one file can make it larger.
 
 A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
@@ -461,6 +462,9 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
     bounds = _check_fixed(p)
 
     group = _create_group(h5, path)
+    haskey(attributes(group), "nstored") && throw(ArgumentError(
+        "the group \"$path\" holds a ParticleTrajectory, which h5save does not replace, also " *
+        "not with overwrite = true"))
     objects = ("particles", "variables", "parameters", "particle_parameters", "species")
     overwrite || !any(name -> haskey(group, name), objects) ||
         throw(ArgumentError(
@@ -496,7 +500,9 @@ function _write_fixed(group, p::ParticleList, bounds)
     end
 
     for key in keys(p.params)
-        params[string(key)] = p.params[key]
+        x = p.params[key]
+        # HDF5 writes only arrays with the strides of an `Array`
+        params[string(key)] = x isa AbstractArray ? convert(Array, x) : x
     end
 
     pparams = create_group(group, "particle_parameters")

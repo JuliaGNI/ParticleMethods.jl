@@ -16,36 +16,6 @@
 - **kind:** defect
 - **found:** PR #20
 
-### K6 · `h5save` throws for a list-wide parameter that is a strided view, a lazy transpose, a range or a `BitArray`.
-
-- **location:** `src/particle_list.jl` `params[string(key)] = p.params[key]`
-- **evidence:** The writer passes each list-wide parameter to HDF5 as it is, and HDF5 writes
-  only arrays with the strides of an `Array`. The constructor accepts these values, and the save
-  fails after it has written `variables` and part of `parameters`, so the group holds part of a
-  list and a second save needs `overwrite = true`. The writer of the per-particle parameters
-  converts each one with `convert(Array, …)` first. Probe on Julia 1.13 with
-  `m = [1.0 2.0; 3.0 4.0]` and `parameters = (a = a,)`, on `ac2341f` and on `2aca02d` alike:
-
-  ```
-  row view: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
-  transpose: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
-  permuted: ArgumentError: Cannot read/write arrays with a different stride than `Array`; left ["parameters", "variables"]
-  range: MethodError: no method matching strides(::UnitRange{Int64})
-  ```
-
-  Here `row view` is `view(m, 1, :)`, `transpose` is `transpose(m)`, `permuted` is
-  `PermutedDimsArray(m, (2, 1))` and `range` is `1:3`. A `BitVector`, `parameters = (a =
-  trues(3),)`, fails on the same call:
-  `MethodError: no method matching strides(::BitVector); left ["parameters", "variables"]`.
-  `ParticleTrajectory(h5, pl, t₀, nsteps)` writes the fixed data with the same code, after it has
-  created `particles` and `t`. With `parameters = (a = view(m, 1, :),)` it throws the same
-  `ArgumentError` and leaves `["parameters", "particles", "t", "variables"]` in the group, without
-  the attribute `nstored`, so the group neither opens as a trajectory nor takes a new one. Writing
-  each list-wide array parameter as `convert(Array, …)`, as the per-particle parameters are
-  written, stores and reads back all five values above (probe on Julia 1.13, HDF5 0.17.5).
-- **kind:** defect
-- **found:** 2026-12-14
-
 ### K7 · `ParticleList` and `Particle` define `==` without `hash`, so two equal lists hash differently.
 
 - **location:** `src/particle_list.jl` `function Base.:(==)(pl1::ParticleList`

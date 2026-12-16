@@ -111,7 +111,8 @@ function ParticleTrajectory(h5::H5DataStore; path::AbstractString = "/", flush::
         "the dataset particles of the group \"$path\" has $(ndims(particles)) dimensions, " *
         "expected 3"))
     t = group["t"]
-    ParticleTrajectory{eltype(particles), eltype(t)}(
+    # the type that HDF5 reads a time as: `String` for a string, whose `eltype(t)` is `Cstring`
+    ParticleTrajectory{eltype(particles), eltype(t[1:1])}(
         group, particles, t, _read_fixed(group), flush)
 end
 
