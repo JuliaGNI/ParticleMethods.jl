@@ -436,11 +436,13 @@ file, which removes every object in it, a list included, so the check below find
 refuse; `mode = "cw"` or `mode = "r+"` opens an existing file without truncating it, and `"cw"`
 also creates a missing file.
 
-A group that holds one or more of those five objects already holds a list, and `h5save` throws an
-`ArgumentError` before it writes anything, unless `overwrite = true`. With `overwrite = true`, the
-list saved before is deleted before the new list is written, so a write that fails partway, for
-example on a full disk, leaves the group with neither list. Deleting the old list does not shrink
-the file, and HDF5 need not reuse its space, so repeated saves into one file can make it larger.
+A group that holds one or more of those five objects already holds a list or a
+[`ParticleTrajectory`](@ref), and `h5save` throws an `ArgumentError` before it writes anything,
+unless `overwrite = true`. With `overwrite = true`, the list saved before is deleted before the new
+list is written, so a write that fails partway, for example on a full disk, leaves the group with
+neither list. Of a trajectory, it deletes those five objects and keeps the dataset `t` and the
+attribute `nstored`. Deleting the old list does not shrink the file, and HDF5 need not reuse its
+space, so repeated saves into one file can make it larger.
 
 A variable index is written as its bounds, so `h5save` accepts an index that is an integer, a unit
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
