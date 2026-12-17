@@ -887,16 +887,25 @@ _getb(pl, i) = pl[i].b
         end
 
         # a parameter whose element type has no HDF5 datatype throws before anything is
-        # written, so the list saved before stays whole, also with overwrite = true
-        nodatatype = r"^MethodError: no method matching hdf5_type_id\(::Type\{Any\}, ::Val\{false\}\)"
+        # written, so the list saved before stays whole, also with overwrite = true. The test
+        # reads the function and the arguments of the MethodError, because its message spells
+        # the type argument `::Type{Any}` or `::Core.TypeEgal{Any}`, by Julia version
+        nodatatype(f) =
+            try
+                f()
+                false
+            catch e
+                e isa MethodError && e.f === HDF5.hdf5_type_id &&
+                    e.args === (Any, Val(false))
+            end
         for kw in ((particle_parameters = (u = Any[1, 2, 3, 4],),), (parameters = (u = Any[1],),))
             plx = ParticleList(rand(T, 2, 4); variables = vars, kw...)
             h5open(f, "r+") do file
                 before = ParticleList(file, "/p")
-                @test_throws nodatatype ParticleMethods.h5save(
-                    file, plx; path = "/p", overwrite = true)
+                @test nodatatype(() -> ParticleMethods.h5save(
+                    file, plx; path = "/p", overwrite = true))
                 @test ParticleList(file, "/p") == before
-                @test_throws nodatatype ParticleMethods.h5save(file, plx; path = "/x")
+                @test nodatatype(() -> ParticleMethods.h5save(file, plx; path = "/x"))
                 @test !haskey(file, "x")
             end
         end
