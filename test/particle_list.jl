@@ -828,6 +828,20 @@ _getb(pl, i) = pl[i].b
         @test loadedv.w == T[1 2 3 4]
         @test loadedv.f isa Vector{Bool}
 
+        # so is a list-wide parameter
+        plw = ParticleList(rand(T, 2, 4); variables = vars,
+            parameters = (s = view(M, 1, :), t = transpose(M), r = 2:5,
+                b = BitVector([true, false])))
+        h5open(f, "r+") do file
+            ParticleMethods.h5save(file, plw; path = "/w")
+        end
+        loadedw = ParticleList(f, "/w")
+        @test loadedw == plw
+        @test loadedw.s isa Vector{T} && loadedw.s == T[1, 2, 3, 4]
+        @test loadedw.t isa Matrix{T} && loadedw.t == permutedims(M)
+        @test loadedw.r == 2:5
+        @test loadedw.b isa Vector{Bool} && loadedw.b == [true, false]
+
         # the group of the per-particle parameters alone holds a list
         h5open(f, "r+") do file
             ParticleMethods.h5save(file, plh; path = "/p")
