@@ -68,13 +68,15 @@ makes it worth keeping.
   file-path form closes the file before it returns; open the file and pass the handle. The
   constructor throws an `ArgumentError` for `nsteps < 1`, for a group that holds a list or a
   trajectory or has the attribute `nstored`, and for an element type or a time type that HDF5
-  stores as a compound type, such as `Rational{Int}`, which would read back as named tuples; a
-  `Complex` time with an HDF5 number type as real type is stored and reads back. The constructor
-  throws each of these errors before anything is written. `ParticleList(h5, path)` throws an
-  `ArgumentError` for a group that holds a trajectory, and so does `h5save`, also with
-  `overwrite = true`, before it writes or deletes anything: the replacement would delete the list
-  objects of a trajectory and keep its counter, and the next `push!` on the open trajectory would
-  lose its step without an error.
+  does not write and read back as itself. It takes the signed and unsigned integers of 8 to 64
+  bits, `Float32`, `Float64` and their complex types, and `String` times. It refuses, among
+  others, `Bool`, whose list writes species that HDF5 cannot write, `Float16`, `Int128`,
+  `BigFloat`, a `SubString` time, which reads back as a `String`, and a struct type such as
+  `Rational{Int}`, which reads back as named tuples. The constructor throws each of these errors before anything is written.
+  `ParticleList(h5, path)` throws an `ArgumentError` for a group that holds a trajectory, and so
+  does `h5save`, also with `overwrite = true`, before it writes or deletes anything: the
+  replacement would delete the list objects of a trajectory and keep its counter, and the next
+  `push!` on the open trajectory would lose its step without an error.
 
 ### Breaking Changes
 

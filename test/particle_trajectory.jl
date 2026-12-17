@@ -156,28 +156,45 @@ end
     end
 end
 
-@testset "a type or a list that HDF5 cannot store leaves the group empty" begin
-    pl = _fixture(Float64)
+@testset "a type that HDF5 does not read back as itself writes nothing ($T)" for T in (
+    Float32, Float64)
+    pl = _fixture(T)
     mktempdir() do dir
         h5open(joinpath(dir, "traj.h5"), "w") do file
-            g = create_group(file, "big")
-            # HDF5's `datatype` throws a MethodError for a type that it cannot convert, or an
-            # ErrorException where `sizeof` of a field type fails, as for the `Memory` field of a
-            # BigFloat on Julia 1.12 and 1.13; the text depends on the Julia version
-            @test_throws Union{MethodError, ErrorException} ParticleTrajectory(
-                file, pl, big(0.0), 2; path = "/big")
-            @test isempty(keys(g))
-            @test !haskey(attributes(g), "nstored")
+            # Bool and Complex{Bool}, which one rule refuses for the element and the time type;
+            # Float16, Int128 and Char, for which HDF5 has no datatype; BigFloat, which HDF5
+            # cannot write; Rational, which it reads back as named tuples; a SubString, which it
+            # reads back as a String
+            for (i, t₀) in enumerate((
+                true, Complex{Bool}(false), Float16(0), ComplexF16(0),
+                Int128(0), '0', big(T(0)), 0 // 1, SubString("01", 1, 1)))
+                p = "/time$i"
+                msg = Regex("^ArgumentError: a ParticleTrajectory cannot store the time type " *
+                            "\\Q$(typeof(t₀))\\E; ")
+                @test_throws msg ParticleTrajectory(file, pl, t₀, 2; path = p)
+                @test !haskey(file, p)
+            end
 
-            # HDF5 stores a struct type as a compound type that reads back as named tuples
-            g = create_group(file, "rational")
-            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the time type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
-                file, pl, 0 // 1, 2; path = "/rational")
-            qpl = ParticleList(fill(1 // 2, 2, 3); variables = (x = 1, v = 2))
-            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Rational\{Int64\}, which HDF5 stores as a compound type" ParticleTrajectory(
-                file, qpl, 0.0, 2; path = "/rational")
+            # a list of Bool writes its species as a BitVector, which HDF5 cannot write
+            for (i, list) in enumerate((
+                fill(true, 2, 3), trues(2, 3), fill(Float16(1), 2, 3),
+                fill(Int128(1), 2, 3), big.(ones(T, 2, 3)), fill(1 // 2, 2, 3)))
+                p = "/element$i"
+                q = ParticleList(list; variables = (x = 1, v = 2))
+                msg = Regex("^ArgumentError: a ParticleTrajectory cannot store the element " *
+                            "type \\Q$(eltype(list))\\E; ")
+                @test_throws msg ParticleTrajectory(file, q, zero(T), 2; path = p)
+                @test !haskey(file, p)
+            end
+
+            # an existing group stays as it was
+            g = create_group(file, "existing")
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Bool; " ParticleTrajectory(
+                file, ParticleList(fill(true, 2, 3); variables = (x = 1, v = 2)), zero(T), 2;
+                path = "/existing")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
+            @test sort(keys(file)) == ["existing"]
 
             # the checks of h5save run before anything is written
             g = create_group(file, "badname")
@@ -186,6 +203,40 @@ end
                 file, bad, 0.0, 2; path = "/badname")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
+        end
+    end
+end
+
+@testset "the types that read back as themselves ($T)" for T in (Float32, Float64)
+    reals = (Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64)
+    pl = _fixture(T)
+    mktempdir() do dir
+        h5open(joinpath(dir, "traj.h5"), "w") do file
+            # each real and complex time type, and String, on a list of element type T, also
+            # after the trajectory is opened again
+            for (S, t) in ((map(R -> (R, R.(0:2)), reals)...,
+                map(R -> (Complex{R}, Complex{R}.(0:2, 1)), reals)...,
+                (String, ["t0", "t1", "t2"])))
+                p = "/time_$S"
+                push!(ParticleTrajectory(file, pl, t[1], 1; path = p), pl, t[2])
+                traj = push!(ParticleTrajectory(file; path = p), pl, t[3])
+                @test timesteps(traj) == t
+                @test timesteps(traj) isa Vector{S}
+                @test traj[3] == pl
+            end
+
+            # each real element type, with a time of type T
+            for S in reals
+                q = ParticleList(S.(reshape(1:6, 2, 3)); variables = (x = 1, v = 2))
+                p = "/element_$S"
+                push!(ParticleTrajectory(file, q, T(0), 1; path = p), q, T(1))
+                traj = push!(ParticleTrajectory(file; path = p), q, T(2))
+                @test traj[3] == q
+                @test traj[3].list isa Matrix{S}
+                @test traj[2:3] isa Array{S, 3}
+                @test timesteps(traj) == T[0, 1, 2]
+                @test timesteps(traj) isa Vector{T}
+            end
         end
     end
 end
