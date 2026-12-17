@@ -71,10 +71,10 @@ const _TRAJECTORY_OBJECTS = (
 # The number types that HDF5 writes and reads back as themselves. A list of `Bool` writes the
 # charges and masses of its species as a `BitVector`, which HDF5 cannot write, so one rule for the
 # element type and the time type leaves `Bool` out.
-const _HDF5_REALS = Union{
-    Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64}
-const _HDF5_REAL_NAMES = "Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, " *
-                         "Float64 and their complex types"
+const _HDF5_REAL_TYPES = (
+    Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64)
+const _HDF5_REALS = Union{_HDF5_REAL_TYPES...}
+const _HDF5_REAL_NAMES = join(_HDF5_REAL_TYPES, ", ") * " and their complex types"
 
 _roundtrips(S::Type) = S <: _HDF5_REALS || S <: Complex{<:_HDF5_REALS}
 
