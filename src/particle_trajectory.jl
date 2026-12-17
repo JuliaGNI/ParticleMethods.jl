@@ -28,10 +28,16 @@ The first form creates the trajectory: it writes the fixed data of `pl`, creates
 anything for `nsteps < 1`, and for a group that holds one or more of the objects `particles`, `t`,
 `variables`, `parameters`, `particle_parameters` and `species`, that is a list or a trajectory, or
 that has an attribute `nstored`. A group that holds other objects keeps them. A list that
-`h5save` refuses throws the error of `h5save`, and an element type of the list or of `t₀` that
-HDF5 cannot store throws the error of HDF5. An element type of the list or of `t₀` that HDF5
-stores as a compound type, such as `Rational{Int}`, reads back as named tuples, so it throws an
-`ArgumentError`. Each of these errors is thrown before anything is written.
+`h5save` refuses throws the error of `h5save`. The element type of the list and the type of `t₀`
+must each be a type that HDF5 writes and reads back as itself: `Int8`, `UInt8`, `Int16`,
+`UInt16`, `Int32`, `UInt32`, `Int64`, `UInt64`, `Float32`, `Float64`, or a complex type of one of
+these. The element type may also be `Bool`, and `t₀` may also be a `String`; a `Bool` time is
+refused, because a time axis of two values has no use. A list of a complex element type holds no
+particles: every particle has a species, and a [`Species`](@ref) needs a positive mass, which no
+complex number is. Any other type throws an `ArgumentError`: HDF5 has no datatype for `Float16`,
+`Int128` or `Char`, cannot write a `BigFloat`, and reads a struct type, such as `Rational{Int}`,
+back as named tuples and a `SubString` back as a `String`; `Complex{Bool}` is refused for both
+types. Each of these errors is thrown before anything is written.
 
 The second form opens the trajectory of the group `path`: read-only on a file opened `"r"`, and for
 `push!` on a file opened `"r+"`. A group without the attribute `nstored`, or whose `particles` do
@@ -64,6 +70,17 @@ end
 const _TRAJECTORY_OBJECTS = (
     "particles", "t", "variables", "parameters", "particle_parameters", "species")
 
+# The number types that HDF5 writes and reads back as themselves. `Bool` reads back as itself too;
+# the constructor takes it as an element type, but not as a time type, because a time axis of two
+# values has no use.
+const _HDF5_REAL_TYPES = (
+    Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64)
+const _HDF5_REAL_NAMES = join(_HDF5_REAL_TYPES, ", ") * " and their complex types"
+
+# one of these types or its complex type; a subtype test would also take a union of them, a complex
+# type of such a union, and `Union{}`, which have no HDF5 datatype
+_roundtrips(S::Type) = any(R -> S === R || S === Complex{R}, _HDF5_REAL_TYPES)
+
 function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::Integer;
         path::AbstractString = "/", chunk = nothing, flush::Bool = true) where {T}
     nsteps ≥ 1 ||
@@ -72,12 +89,15 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
     bounds = _check_fixed(pl)
     nd, np = size(pl)
     pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
-    for (kind, S) in (("element type", T), ("time type", typeof(t₀)))
-        close(datatype(S)) # HDF5 throws for a type that it cannot store
-        _compound(S) && throw(ArgumentError(
-            "a ParticleTrajectory cannot store the $kind $S, which HDF5 stores as a compound " *
-            "type that reads back as named tuples"))
-    end
+    _roundtrips(T) || T === Bool ||
+        throw(ArgumentError(
+            "a ParticleTrajectory cannot store the element type $T; it stores " *
+            "$_HDF5_REAL_NAMES, and Bool"))
+    # a reopened trajectory reads a string time back as a `String`
+    _roundtrips(typeof(t₀)) || t₀ isa String ||
+        throw(ArgumentError(
+            "a ParticleTrajectory cannot store the time type $(typeof(t₀)); it stores " *
+            "$_HDF5_REAL_NAMES, and times of type String"))
     ptype = datatype(T)
     ttype = datatype(typeof(t₀))
 

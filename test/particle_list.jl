@@ -306,6 +306,34 @@ end
     end
 end
 
+# HDF5 writes neither a `BitVector`, which a broadcast over the species of a list of Bool gives,
+# nor a `BitMatrix` list, which has no strides of an `Array`
+@testset "HDF5 round trip of a list of Bool" begin
+    for list in (Bool[1 0 1 1; 0 1 1 0], BitMatrix(Bool[1 0 1 1; 0 1 1 0]))
+        pl = ParticleList(list; variables = (x = 1, v = 2),
+            species = [Species(:a, false, true), Species(:b, true, true)],
+            speciesindex = [1, 2, 2, 1])
+        mktempdir() do dir
+            f = joinpath(dir, "bool.h5")
+            h5open(f, "w") do file
+                ParticleMethods.h5save(file, pl)
+            end
+            back = ParticleList(f)
+            @test back.list == list
+            @test back.list isa Matrix{Bool}
+            @test back.indices == pl.indices
+            @test back.species == pl.species
+            @test back.speciesindex == pl.speciesindex
+            h5open(f, "r") do file
+                @test read(file["species/charge"]) == [false, true]
+                @test read(file["species/charge"]) isa Vector{Bool}
+                @test read(file["species/mass"]) == [true, true]
+                @test read(file["species/mass"]) isa Vector{Bool}
+            end
+        end
+    end
+end
+
 # a file whose species group is gone loads with the default species
 @testset "a file without a species group loads with the default" begin
     np = 5
@@ -859,16 +887,25 @@ _getb(pl, i) = pl[i].b
         end
 
         # a parameter whose element type has no HDF5 datatype throws before anything is
-        # written, so the list saved before stays whole, also with overwrite = true
-        nodatatype = r"^MethodError: no method matching hdf5_type_id\(::Type\{Any\}, ::Val\{false\}\)"
+        # written, so the list saved before stays whole, also with overwrite = true. The test
+        # reads the function and the arguments of the MethodError, because its message spells
+        # the type argument `::Type{Any}` or `::Core.TypeEgal{Any}`, by Julia version
+        nodatatype(f) =
+            try
+                f()
+                false
+            catch e
+                e isa MethodError && e.f === HDF5.hdf5_type_id &&
+                    e.args === (Any, Val(false))
+            end
         for kw in ((particle_parameters = (u = Any[1, 2, 3, 4],),), (parameters = (u = Any[1],),))
             plx = ParticleList(rand(T, 2, 4); variables = vars, kw...)
             h5open(f, "r+") do file
                 before = ParticleList(file, "/p")
-                @test_throws nodatatype ParticleMethods.h5save(
-                    file, plx; path = "/p", overwrite = true)
+                @test nodatatype(() -> ParticleMethods.h5save(
+                    file, plx; path = "/p", overwrite = true))
                 @test ParticleList(file, "/p") == before
-                @test_throws nodatatype ParticleMethods.h5save(file, plx; path = "/x")
+                @test nodatatype(() -> ParticleMethods.h5save(file, plx; path = "/x"))
                 @test !haskey(file, "x")
             end
         end

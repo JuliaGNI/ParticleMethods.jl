@@ -68,13 +68,21 @@ makes it worth keeping.
   file-path form closes the file before it returns; open the file and pass the handle. The
   constructor throws an `ArgumentError` for `nsteps < 1`, for a group that holds a list or a
   trajectory or has the attribute `nstored`, and for an element type or a time type that HDF5
-  stores as a compound type, such as `Rational{Int}`, which would read back as named tuples; a
-  `Complex` time with an HDF5 number type as real type is stored and reads back. The constructor
-  throws each of these errors before anything is written. `ParticleList(h5, path)` throws an
-  `ArgumentError` for a group that holds a trajectory, and so does `h5save`, also with
-  `overwrite = true`, before it writes or deletes anything: the replacement would delete the list
-  objects of a trajectory and keep its counter, and the next `push!` on the open trajectory would
-  lose its step without an error.
+  does not write and read back as itself. It takes the signed and unsigned integers of 8 to 64
+  bits, `Float32`, `Float64` and their complex types, as element type and as time type, `Bool` as
+  element type only, and `String` times. A trajectory of `Bool` reads every step back as a
+  `Matrix{Bool}`. It refuses a `Bool` time, because a time axis of two values has no use, and
+  `Complex{Bool}` for both types. It refuses, among others, `Float16`, `Int128`, `BigFloat`, a
+  `SubString` time, which reads back as a `String`, a struct type such as `Rational{Int}`,
+  which reads back as named tuples, and a union of the accepted types, such as
+  `Union{Int32, Float64}` or `Complex{Union{Int32, Float64}}`, or `Union{}`, which only an empty
+  list can have as element type. The constructor throws each of these errors before anything is
+  written. A list of a complex element type holds no particles, because every particle has a
+  species and a `Species` needs a positive mass, which no complex number is, so such a trajectory
+  stores a list with `np = 0`. `ParticleList(h5, path)` throws an `ArgumentError` for a group that
+  holds a trajectory, and so does `h5save`, also with `overwrite = true`, before it writes or
+  deletes anything: the replacement would delete the list objects of a trajectory and keep its
+  counter, and the next `push!` on the open trajectory would lose its step without an error.
 
 ### Breaking Changes
 
@@ -186,6 +194,15 @@ makes it worth keeping.
   as it already wrote the per-particle parameters, and the parameter reads back as an `Array`, a
   `BitVector` as a `Vector{Bool}`. The constructor of `ParticleTrajectory` writes its parameters
   the same way.
+- **`h5save` writes a list of `Bool`, and a list stored as a `BitMatrix`** (K10). It wrote the
+  groups `parameters`, `particle_parameters`, `species` and `variables` and then threw
+  `MethodError: no method matching strides(::BitVector)`, because HDF5 writes only arrays with the
+  strides of an `Array`. Two writes broke this: the charges and masses of the species, which a
+  broadcast turns into a `BitVector` for a list of `Bool`, and the list itself, when it is a
+  `BitMatrix`, as in `ParticleList(trues(2, 3); …)`. The charges and masses are now built with
+  `map`, and the list is written as `convert(Array, pl.list)`, so it reads back as a
+  `Matrix{Bool}`. The constructor of `ParticleTrajectory` writes its species the same way, which
+  is why it takes `Bool` as an element type.
 - **A list with parameters out of name order survives the HDF5 round trip.** HDF5 returns the
   parameters in name order, so `ParticleList(f) == pl` was `false` for `parameters = (b = 1, a = 2)`.
   The list now stores its parameters in name order, as it already stored its variables.
