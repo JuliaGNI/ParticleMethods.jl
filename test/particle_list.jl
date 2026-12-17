@@ -306,6 +306,34 @@ end
     end
 end
 
+# HDF5 writes neither a `BitVector`, which a broadcast over the species of a list of Bool gives,
+# nor a `BitMatrix` list, which has no strides of an `Array`
+@testset "HDF5 round trip of a list of Bool" begin
+    for list in (Bool[1 0 1 1; 0 1 1 0], BitMatrix(Bool[1 0 1 1; 0 1 1 0]))
+        pl = ParticleList(list; variables = (x = 1, v = 2),
+            species = [Species(:a, false, true), Species(:b, true, true)],
+            speciesindex = [1, 2, 2, 1])
+        mktempdir() do dir
+            f = joinpath(dir, "bool.h5")
+            h5open(f, "w") do file
+                ParticleMethods.h5save(file, pl)
+            end
+            back = ParticleList(f)
+            @test back.list == list
+            @test back.list isa Matrix{Bool}
+            @test back.indices == pl.indices
+            @test back.species == pl.species
+            @test back.speciesindex == pl.speciesindex
+            h5open(f, "r") do file
+                @test read(file["species/charge"]) == [false, true]
+                @test read(file["species/charge"]) isa Vector{Bool}
+                @test read(file["species/mass"]) == [true, true]
+                @test read(file["species/mass"]) isa Vector{Bool}
+            end
+        end
+    end
+end
+
 # a file whose species group is gone loads with the default species
 @testset "a file without a species group loads with the default" begin
     np = 5

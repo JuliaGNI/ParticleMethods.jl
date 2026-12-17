@@ -475,7 +475,8 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
     end
 
     _write_fixed(group, p, bounds)
-    group["particles"] = p.list
+    # HDF5 writes only arrays with the strides of an `Array`, which a `BitMatrix` does not have
+    group["particles"] = convert(Array, p.list)
 end
 
 # Check that `_write_fixed` can write the variables, parameters and per-particle parameters of
@@ -512,8 +513,9 @@ function _write_fixed(group, p::ParticleList, bounds)
 
     sgroup = create_group(group, "species")
     sgroup["name"] = [String(s.name) for s in p.species]
-    sgroup["charge"] = charge.(p.species)
-    sgroup["mass"] = mass.(p.species)
+    # `map`, because a broadcast gives a `BitVector` for `Bool`, which HDF5 cannot write
+    sgroup["charge"] = map(charge, p.species)
+    sgroup["mass"] = map(mass, p.species)
     sgroup["index"] = convert(Vector{Int}, p.speciesindex)
     return nothing
 end

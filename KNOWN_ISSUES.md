@@ -48,18 +48,6 @@
 - **kind:** defect
 - **found:** PR #31
 
-### K10 · `h5save` of a list of `Bool` writes four groups and then throws.
-
-- **location:** `src/particle_list.jl` `sgroup["charge"] = charge.(p.species)`
-- **evidence:** The species of a `Bool` list have `Bool` charges and masses, and `charge.(p.species)`
-  is a `BitVector`, which HDF5 cannot write. Probe on Julia 1.13, HDF5 0.17.5:
-  `h5save(file, ParticleList(fill(true, 2, 3); variables = (x = 1, v = 2)); path = "/b")` throws
-  `MethodError: no method matching strides(::BitVector)`, and the group `b` then holds
-  `["parameters", "particle_parameters", "species", "variables"]`. `ParticleTrajectory` refuses the
-  element type `Bool` before it writes anything.
-- **kind:** defect
-- **found:** 2026-12-17
-
 ### K11 · A test of `h5save` matches the text of HDF5's `MethodError`, which Julia 1.14 prints differently.
 
 - **location:** `test/particle_list.jl` `nodatatype = r"^MethodError: no method matching hdf5_type_id`

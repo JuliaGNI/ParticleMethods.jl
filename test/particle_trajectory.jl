@@ -161,10 +161,10 @@ end
     pl = _fixture(T)
     mktempdir() do dir
         h5open(joinpath(dir, "traj.h5"), "w") do file
-            # Bool and Complex{Bool}, which one rule refuses for the element and the time type;
-            # Float16, Int128 and Char, for which HDF5 has no datatype; BigFloat, which HDF5
-            # cannot write; Rational, which it reads back as named tuples; a SubString, which it
-            # reads back as a String
+            # Bool, a time axis of two values; Complex{Bool}, which is refused for the element and
+            # the time type; Float16, Int128 and Char, for which HDF5 has no datatype; BigFloat,
+            # which HDF5 cannot write; Rational, which it reads back as named tuples; a
+            # SubString, which it reads back as a String
             for (i, t₀) in enumerate((
                 true, Complex{Bool}(false), Float16(0), ComplexF16(0),
                 Int128(0), '0', big(T(0)), 0 // 1, SubString("01", 1, 1)))
@@ -175,12 +175,15 @@ end
                 @test !haskey(file, p)
             end
 
-            # a list of Bool writes its species as a BitVector, which HDF5 cannot write
+            # a list of Complex{Bool} holds no particles, because a species needs a positive mass
             for (i, list) in enumerate((
-                fill(true, 2, 3), trues(2, 3), fill(Float16(1), 2, 3),
+                zeros(Complex{Bool}, 2, 0), fill(Float16(1), 2, 3),
                 fill(Int128(1), 2, 3), big.(ones(T, 2, 3)), fill(1 // 2, 2, 3)))
                 p = "/element$i"
-                q = ParticleList(list; variables = (x = 1, v = 2))
+                q = isempty(list) ?
+                    ParticleList(list; variables = (x = 1, v = 2),
+                    species = Species{eltype(list)}[], speciesindex = Int[]) :
+                    ParticleList(list; variables = (x = 1, v = 2))
                 msg = Regex("^ArgumentError: a ParticleTrajectory cannot store the element " *
                             "type \\Q$(eltype(list))\\E; ")
                 @test_throws msg ParticleTrajectory(file, q, zero(T), 2; path = p)
@@ -189,9 +192,9 @@ end
 
             # an existing group stays as it was
             g = create_group(file, "existing")
-            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Bool; " ParticleTrajectory(
-                file, ParticleList(fill(true, 2, 3); variables = (x = 1, v = 2)), zero(T), 2;
-                path = "/existing")
+            @test_throws r"^ArgumentError: a ParticleTrajectory cannot store the element type Float16; " ParticleTrajectory(
+                file, ParticleList(fill(Float16(1), 2, 3); variables = (x = 1, v = 2)), zero(T),
+                2; path = "/existing")
             @test isempty(keys(g))
             @test !haskey(attributes(g), "nstored")
             @test sort(keys(file)) == ["existing"]
@@ -236,6 +239,37 @@ end
                 @test traj[2:3] isa Array{S, 3}
                 @test timesteps(traj) == T[0, 1, 2]
                 @test timesteps(traj) isa Vector{T}
+            end
+
+            # Bool, from a Matrix{Bool} and from a BitMatrix, each of which reads back as a
+            # Matrix{Bool}; the step 2 is the negation, a BitMatrix
+            for (i, list) in enumerate((Bool[1 0 1; 0 1 1], BitMatrix(Bool[1 0 1; 0 1 1])))
+                q = ParticleList(list; variables = (x = 1, v = 2))
+                p = "/element_Bool$i"
+                push!(ParticleTrajectory(file, q, T(0), 1; path = p),
+                    ParticleList(.!list; variables = (x = 1, v = 2)), T(1))
+                traj = push!(ParticleTrajectory(file; path = p), q, T(2))
+                @test traj[1].list == traj[3].list == list
+                @test traj[2].list == .!list
+                @test traj[3].list isa Matrix{Bool}
+                @test traj[1:3] isa Array{Bool, 3}
+                @test traj[3].species == q.species
+                @test timesteps(traj) == T[0, 1, 2]
+            end
+
+            # each complex element type, on a list with no particles, because a species needs a
+            # positive mass
+            for S in map(R -> Complex{R}, reals)
+                q = ParticleList(zeros(S, 2, 0); variables = (x = 1, v = 2),
+                    species = Species{S}[], speciesindex = Int[])
+                p = "/element_$S"
+                push!(ParticleTrajectory(file, q, T(0), 1; path = p), q, T(1))
+                traj = push!(ParticleTrajectory(file; path = p), q, T(2))
+                @test traj[3] == q
+                @test traj[3].list isa Matrix{S}
+                @test traj[1:3] isa Array{S, 3}
+                @test size(traj[1:3]) == (2, 0, 3)
+                @test timesteps(traj) == T[0, 1, 2]
             end
         end
     end
