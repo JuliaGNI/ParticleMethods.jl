@@ -12,7 +12,7 @@ record of that history is `git log` and the tags. It is named as a gap rather th
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-17
 
 ### New Features
 
@@ -148,6 +148,12 @@ makes it worth keeping.
   file-path form with `mode = "cw"` or `mode = "r+"`, which open an existing file without
   truncating it; `"cw"` also creates a missing file. With the default `mode = "w"` the file-path
   form truncates the file first, so it finds no list and replaces the file without an error.
+- **Indexing a `ParticleList` takes one integer or two indices.** `pl[i]` takes an integer only,
+  `pl[i] = p` takes a `Particle` only, and `pl[i, j]` and `pl[i, j] = X` index `pl.list`. A single
+  index of another type, such as `pl[2:3]`, throws a `MethodError`, as Changed below says, and so
+  does an index with three or more components, and `pl[i] = x` with a value that is not a
+  `Particle`. The stacking constructor `ParticleList(x, v, w)` takes vectors and matrices, not
+  arrays of three or more dimensions.
 
 ### Bug Fixes
 
