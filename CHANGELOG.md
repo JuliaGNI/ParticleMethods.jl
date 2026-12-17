@@ -72,11 +72,11 @@ makes it worth keeping.
   bits, `Float32`, `Float64` and their complex types, and `String` times. It refuses, among
   others, `Bool`, whose list writes species that HDF5 cannot write, `Float16`, `Int128`,
   `BigFloat`, a `SubString` time, which reads back as a `String`, and a struct type such as
-  `Rational{Int}`, which reads back as named tuples. The constructor throws each of these errors before anything is written.
-  `ParticleList(h5, path)` throws an `ArgumentError` for a group that holds a trajectory, and so
-  does `h5save`, also with `overwrite = true`, before it writes or deletes anything: the
-  replacement would delete the list objects of a trajectory and keep its counter, and the next
-  `push!` on the open trajectory would lose its step without an error.
+  `Rational{Int}`, which reads back as named tuples. The constructor throws each of these errors
+  before anything is written. `ParticleList(h5, path)` throws an `ArgumentError` for a group that
+  holds a trajectory, and so does `h5save`, also with `overwrite = true`, before it writes or
+  deletes anything: the replacement would delete the list objects of a trajectory and keep its
+  counter, and the next `push!` on the open trajectory would lose its step without an error.
 
 ### Breaking Changes
 
