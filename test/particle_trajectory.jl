@@ -175,10 +175,15 @@ end
                 @test !haskey(file, p)
             end
 
-            # a list of Complex{Bool} holds no particles, because a species needs a positive mass
+            # a list of Complex{Bool} holds no particles, because a species needs a positive mass;
+            # the last three types, a union of two number types, a complex type of that union and
+            # Union{}, are no single number type of HDF5, each on a list with no particles
             for (i, list) in enumerate((
                 zeros(Complex{Bool}, 2, 0), fill(Float16(1), 2, 3),
-                fill(Int128(1), 2, 3), big.(ones(T, 2, 3)), fill(1 // 2, 2, 3)))
+                fill(Int128(1), 2, 3), big.(ones(T, 2, 3)), fill(1 // 2, 2, 3),
+                Matrix{Union{Int32, Float64}}(undef, 2, 0),
+                Matrix{Complex{Union{Int32, Float64}}}(undef, 2, 0),
+                Matrix{Union{}}(undef, 2, 0)))
                 p = "/element$i"
                 q = isempty(list) ?
                     ParticleList(list; variables = (x = 1, v = 2),

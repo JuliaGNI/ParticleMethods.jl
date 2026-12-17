@@ -75,10 +75,11 @@ const _TRAJECTORY_OBJECTS = (
 # values has no use.
 const _HDF5_REAL_TYPES = (
     Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64)
-const _HDF5_REALS = Union{_HDF5_REAL_TYPES...}
 const _HDF5_REAL_NAMES = join(_HDF5_REAL_TYPES, ", ") * " and their complex types"
 
-_roundtrips(S::Type) = S <: _HDF5_REALS || S <: Complex{<:_HDF5_REALS}
+# one of these types or its complex type; a subtype test would also take a union of them, a complex
+# type of such a union, and `Union{}`, which have no HDF5 datatype
+_roundtrips(S::Type) = any(R -> S === R || S === Complex{R}, _HDF5_REAL_TYPES)
 
 function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::Integer;
         path::AbstractString = "/", chunk = nothing, flush::Bool = true) where {T}

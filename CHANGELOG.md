@@ -73,8 +73,10 @@ makes it worth keeping.
   element type only, and `String` times. A trajectory of `Bool` reads every step back as a
   `Matrix{Bool}`. It refuses a `Bool` time, because a time axis of two values has no use, and
   `Complex{Bool}` for both types. It refuses, among others, `Float16`, `Int128`, `BigFloat`, a
-  `SubString` time, which reads back as a `String`, and a struct type such as `Rational{Int}`,
-  which reads back as named tuples. The constructor throws each of these errors before anything is
+  `SubString` time, which reads back as a `String`, a struct type such as `Rational{Int}`,
+  which reads back as named tuples, and a union of the accepted types, such as
+  `Union{Int32, Float64}` or `Complex{Union{Int32, Float64}}`, or `Union{}`, which only an empty
+  list can have as element type. The constructor throws each of these errors before anything is
   written. A list of a complex element type holds no particles, because every particle has a
   species and a `Species` needs a positive mass, which no complex number is, so such a trajectory
   stores a list with `np = 0`. `ParticleList(h5, path)` throws an `ArgumentError` for a group that

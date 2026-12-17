@@ -47,14 +47,3 @@
   refusal in `_check_fixed`, which `h5save` shares.
 - **kind:** defect
 - **found:** PR #31
-
-### K11 · A test of `h5save` matches the text of HDF5's `MethodError`, which Julia 1.14 prints differently.
-
-- **location:** `test/particle_list.jl` `nodatatype = r"^MethodError: no method matching hdf5_type_id`
-- **evidence:** The pattern expects `hdf5_type_id(::Type{Any}, ::Val{false})`. Julia 1.14.0-beta2
-  with HDF5 0.17.5 prints `hdf5_type_id(::Core.TypeEgal{Any}, ::Val{false})`, so the two
-  `@test_throws nodatatype` of the testset `per-particle parameters` fail, 8 failures in all,
-  in the CI job `Julia pre` of `main` (`01c1159`) and of PR #32. The fix matches the exception type
-  and the function name, not the printed argument types.
-- **kind:** defect
-- **found:** PR #32
