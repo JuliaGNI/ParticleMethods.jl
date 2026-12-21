@@ -12,6 +12,15 @@ record of that history is `git log` and the tags. It is named as a gap rather th
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
+## [Unreleased]
+
+### Internal
+
+- **ExplicitImports.jl 1.15 added as a test dependency.** `test/quality/explicit_imports.jl` runs
+  `test_explicit_imports(ParticleMethods)` in the `core` test group, checking explicit imports and
+  qualified accesses while ignoring the non-public `HDF5` imports (`Dataset`, `Group`,
+  `H5DataStore`, `set_extent_dims`) and `Base` qualified accesses (`EltypeUnknown`, `unalias`).
+
 ## [0.3.0] — 2026-12-17
 
 ### New Features
