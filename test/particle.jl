@@ -46,7 +46,7 @@ p = Particle(s; variables = (x = 1:3, v = 4:6, z = 1:6, w = 7), parameters = (
 @test p.a == 1
 @test p.b == 1.0
 
-# The barriers `allocations` and the positive control `_allocating`. Every allocation assertion
+# The barrier `min_allocated` and the positive control `_allocating`. Every allocation assertion
 # below runs only where `Base.JLOptions().code_coverage == 0`, so a run with code coverage skips
 # it.
 include("helpers/allocations.jl")
@@ -79,15 +79,60 @@ _hasnone(p) = hasproperty(p, :none)
         @test @inferred(_hasnone(p)) === false
 
         if Base.JLOptions().code_coverage == 0
-            @test allocations(_getx, p) == 0
-            @test allocations(_getw, p) == 0
-            @test allocations(_geta, p) == 0
-            @test allocations(_getstate, p) == 0
-            @test allocations(_hasx, p) == 0
-            @test allocations(_hasa, p) == 0
-            @test allocations(_hasstate, p) == 0
-            @test allocations(_hasnone, p) == 0
-            @test allocations(_allocating, p) > 0
+            @test min_allocated(_getx, p) == 0
+            @test min_allocated(_getw, p) == 0
+            @test min_allocated(_geta, p) == 0
+            @test min_allocated(_getstate, p) == 0
+            @test min_allocated(_hasx, p) == 0
+            @test min_allocated(_hasa, p) == 0
+            @test min_allocated(_hasstate, p) == 0
+            @test min_allocated(_hasnone, p) == 0
+            @test min_allocated(_allocating, p) > 0
         end
+    end
+end
+
+function _spike_on(c::Base.RefValue{Int}, sink::Base.RefValue{Vector{Float64}},
+        spike_at::Int)
+    c[] += 1
+    if c[] == spike_at
+        sink[] = zeros(16)
+    end
+    return c[]
+end
+
+function _kw_target(out::Base.RefValue{Int}; val::Int)
+    out[] = val
+    return val
+end
+
+@testset "min_allocated" begin
+    c = Ref(0)
+    sink = Ref(Float64[])
+    bytes = min_allocated(_spike_on, c, sink, 0)
+    @test c[] == 6
+
+    out = Ref(0)
+    kw_bytes = min_allocated(_kw_target, out; val = 42)
+    @test out[] == 42
+
+    if Base.JLOptions().code_coverage == 0
+        @test bytes == 0
+        @test kw_bytes == 0
+
+        # warm-up (call 1) is excluded from the measured reading
+        c[] = 0
+        @test min_allocated(1, _spike_on, c, sink, 1) == 0
+        @test c[] == 2
+
+        # a transient spike on the first or last warm reading is ignored
+        c[] = 0
+        @test min_allocated(_spike_on, c, sink, 2) == 0
+        @test c[] == 6
+        c[] = 0
+        @test min_allocated(_spike_on, c, sink, 6) == 0
+        @test c[] == 6
+
+        @test min_allocated(_allocating, c) > 0
     end
 end
