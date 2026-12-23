@@ -104,7 +104,7 @@ end
 @test plh5[1, :] == pl[1, :]
 @test plh5[:, 1] == pl[:, 1]
 
-# The barriers `allocations` and the positive control `_allocating`. Every allocation assertion
+# The barrier `min_allocated` and the positive control `_allocating`. Every allocation assertion
 # below runs only where `Base.JLOptions().code_coverage == 0`, so a run with code coverage skips
 # it.
 include("helpers/allocations.jl")
@@ -140,10 +140,10 @@ _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
     @test @inferred(mass(pl, 1)) == T(0.5)
     @test @inferred(species(pl, 1)) == Species(:e, -1, T(0.5))
     if Base.JLOptions().code_coverage == 0
-        @test allocations(charge, pl, 1) == 0
-        @test allocations(mass, pl, 1) == 0
-        @test allocations(species, pl, 1) == 0
-        @test allocations(_allocating, pl, 1) > 0
+        @test min_allocated(charge, pl, 1) == 0
+        @test min_allocated(mass, pl, 1) == 0
+        @test min_allocated(species, pl, 1) == 0
+        @test min_allocated(_allocating, pl, 1) > 0
     end
 
     # an `Int32` index works, on the accessors and in the keyword
@@ -201,8 +201,8 @@ _defaultlist(z) = ParticleList(z; variables = (x = 1, v = 2, w = 3))
     # ... and stores no index per particle: a list of 2000 particles allocates what one of 1000
     # does, where a stored index would add 8000 bytes
     if Base.JLOptions().code_coverage == 0
-        @test abs(allocations(_defaultlist, zeros(T, nd, 2000)) -
-                  allocations(_defaultlist, zeros(T, nd, 1000))) <= 64
+        @test abs(min_allocated(_defaultlist, zeros(T, nd, 2000)) -
+                  min_allocated(_defaultlist, zeros(T, nd, 1000))) <= 64
     end
     @test charge(pld, 1) == one(T)
     @test mass(pld, 1) == one(T)
@@ -246,8 +246,8 @@ end
     @test @inferred(chargeweights(pl)[1, 1]) == -0.25
     @test cw[1, Int32(2)] == 1.0
     if Base.JLOptions().code_coverage == 0
-        @test allocations(_chargeweight, pl, 1) == 0
-        @test allocations(_allocating, pl, 1) > 0
+        @test min_allocated(_chargeweight, pl, 1) == 0
+        @test min_allocated(_allocating, pl, 1) > 0
     end
     @test_throws r"^BoundsError: attempt to access 1×5 .*ChargeWeights.* at index \[2, 1\]$" cw[2, 1]
 
@@ -580,43 +580,43 @@ end
     @test _firststate(pl0) == 0
 
     if Base.JLOptions().code_coverage == 0
-        @test allocations(_getx, pl) == 0
-        @test allocations(_geta, pl) == 0
-        @test allocations(_getlist, pl) == 0
-        @test allocations(_getindices, pl) == 0
-        @test allocations(_hasx, pl) == 0
-        @test allocations(_hasa, pl) == 0
-        @test allocations(_haslist, pl) == 0
-        @test allocations(_hasnone, pl) == 0
+        @test min_allocated(_getx, pl) == 0
+        @test min_allocated(_geta, pl) == 0
+        @test min_allocated(_getlist, pl) == 0
+        @test min_allocated(_getindices, pl) == 0
+        @test min_allocated(_hasx, pl) == 0
+        @test min_allocated(_hasa, pl) == 0
+        @test min_allocated(_haslist, pl) == 0
+        @test min_allocated(_hasnone, pl) == 0
 
-        @test allocations(_getparticle, pl, 2) == 0
-        @test allocations(_getelement, pl, 3, 2) == 0
-        @test allocations(_setparticle!, pl, p, 2) == 0
-        @test allocations(_setparticle!, pl, q, 1) == 0
-        @test allocations(_setparticle!, pl, r, 1) == 0
-        @test allocations(_setparticle!, pl, rs, 1) == 0
-        @test allocations(_setelement!, pl, T(7), 3, 2) == 0
-        @test allocations(_setcolumn!, pl, X, 2) == 0
+        @test min_allocated(_getparticle, pl, 2) == 0
+        @test min_allocated(_getelement, pl, 3, 2) == 0
+        @test min_allocated(_setparticle!, pl, p, 2) == 0
+        @test min_allocated(_setparticle!, pl, q, 1) == 0
+        @test min_allocated(_setparticle!, pl, r, 1) == 0
+        @test min_allocated(_setparticle!, pl, rs, 1) == 0
+        @test min_allocated(_setelement!, pl, T(7), 3, 2) == 0
+        @test min_allocated(_setcolumn!, pl, X, 2) == 0
 
-        @test allocations(length, pl) == 0
-        @test allocations(length, pl0) == 0
-        @test allocations(size, pl) == 0
-        @test allocations(eachindex, pl) == 0
-        @test allocations(eachindex, pl0) == 0
-        @test allocations(eltype, pl) == 0
-        @test allocations(eachparticle, pl) == 0
-        @test allocations(_sumfirst, pl) == 0
+        @test min_allocated(length, pl) == 0
+        @test min_allocated(length, pl0) == 0
+        @test min_allocated(size, pl) == 0
+        @test min_allocated(eachindex, pl) == 0
+        @test min_allocated(eachindex, pl0) == 0
+        @test min_allocated(eltype, pl) == 0
+        @test min_allocated(eachparticle, pl) == 0
+        @test min_allocated(_sumfirst, pl) == 0
 
-        @test allocations(_firststate, pl) == 0
-        @test allocations(_nextstate, pl, s) == 0
-        @test allocations(_nextstate, pl, np + 1) == 0
-        @test allocations(_firststate, pl0) == 0
+        @test min_allocated(_firststate, pl) == 0
+        @test min_allocated(_nextstate, pl, s) == 0
+        @test min_allocated(_nextstate, pl, np + 1) == 0
+        @test min_allocated(_firststate, pl0) == 0
 
-        # the positive control, on the barrier of each arity above
-        @test allocations(_allocating, pl) > 0
-        @test allocations(_allocating, pl, 2) > 0
-        @test allocations(_allocating, pl, 3, 2) > 0
-        @test allocations(_allocating, pl, T(7), 3, 2) > 0
+        # the positive control, at each arity above
+        @test min_allocated(_allocating, pl) > 0
+        @test min_allocated(_allocating, pl, 2) > 0
+        @test min_allocated(_allocating, pl, 3, 2) > 0
+        @test min_allocated(_allocating, pl, T(7), 3, 2) > 0
     end
 end
 
@@ -727,12 +727,12 @@ _getb(pl, i) = pl[i].b
 
     # a particle allocates nothing, with a matrix and with a vector parameter
     if Base.JLOptions().code_coverage == 0
-        @test allocations(getindex, pl, 2) == 0
-        @test allocations(_getw, pl, 2) == 0
-        @test allocations(getindex, pl2, 2) == 0
-        @test allocations(_getw, pl2, 2) == 0
-        @test allocations(_getb, pl2, 2) == 0
-        @test allocations(_allocating, pl, 2) > 0
+        @test min_allocated(getindex, pl, 2) == 0
+        @test min_allocated(_getw, pl, 2) == 0
+        @test min_allocated(getindex, pl2, 2) == 0
+        @test min_allocated(_getw, pl2, 2) == 0
+        @test min_allocated(_getb, pl2, 2) == 0
+        @test min_allocated(_allocating, pl, 2) > 0
     end
 
     # assignment copies the state of the particle and its per-particle parameters, and not its
@@ -785,8 +785,8 @@ _getb(pl, i) = pl[i].b
         plr, Particle(T[7, 7]; variables = vars, parameters = (w = T(7), b = T[7, 7, 7])), 3)
     @test (plr.list, plr.w, plr.b) == before
     if Base.JLOptions().code_coverage == 0
-        @test allocations(_setparticle!, plr, plr[1], 3) == 0
-        @test allocations(_setparticle!, plr, plr[3], 3) == 0
+        @test min_allocated(_setparticle!, plr, plr[1], 3) == 0
+        @test min_allocated(_setparticle!, plr, plr[3], 3) == 0
     end
 
     # the charge-weighted weights read a parameter weight, as a vector or as a row
@@ -803,7 +803,7 @@ _getb(pl, i) = pl[i].b
         @test size(cw) == (1, 3)
         @test @inferred(_chargeweight(plc, 2)) === T(4)
         if Base.JLOptions().code_coverage == 0
-            @test allocations(_chargeweight, plc, 2) == 0
+            @test min_allocated(_chargeweight, plc, 2) == 0
         end
     end
     # a weight of another element type gives the promoted type

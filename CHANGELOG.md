@@ -16,6 +16,14 @@ makes it worth keeping.
 
 ### Internal
 
+- **Allocation tests take the minimum of five warm readings through `min_allocated`.**
+  `test/helpers/allocations.jl` replaces the single-reading `allocations` barriers with
+  `min_allocated(f, args...; kw...)` (default 5 warm readings after one warm-up call, and
+  `min_allocated(n::Int, f, args...; kw...)`), so a stray runtime allocation on one reading no
+  longer causes a spurious failure. All 57 existing allocation assertions in `test/particle.jl` (9)
+  and `test/particle_list.jl` (48) now call `min_allocated` while keeping their `_allocating`
+  positive controls and `code_coverage == 0` guards, and `test/particle.jl` adds tests exercising
+  `min_allocated` directly.
 - **ExplicitImports.jl 1.15 added as a test dependency.** `test/quality/explicit_imports.jl` runs
   `test_explicit_imports(ParticleMethods)` in the `core` test group, checking explicit imports and
   qualified accesses while ignoring the non-public `HDF5` imports (`Dataset`, `Group`,

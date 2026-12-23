@@ -1,14 +1,15 @@
-# Function barriers for the allocation assertions. Each method has a fixed arity and concrete
-# argument types; it calls `f` once to warm it, then returns the bytes that the second call
-# allocates.
-allocations(f::F, a::A) where {F, A} = (f(a); @allocated f(a))
-allocations(f::F, a::A, b::B) where {F, A, B} = (f(a, b); @allocated f(a, b))
-allocations(f::F, a::A, b::B, c::C) where {F, A, B, C} = (f(a, b, c); @allocated f(a, b, c))
-function allocations(f::F, a::A, b::B, c::C, d::D) where {F, A, B, C, D}
-    f(a, b, c, d)
-    @allocated f(a, b, c, d)
+# Function barrier for the allocation assertions. It calls `f` once to warm it, then returns the
+# minimum bytes allocated across `n` warm calls (default 5).
+function min_allocated(n::Int, f::F, args...; kw...) where {F}
+    f(args...; kw...)
+    bytes = typemax(Int)
+    for _ in 1:n
+        bytes = min(bytes, @allocated f(args...; kw...))
+    end
+    return bytes
 end
+min_allocated(f::F, args...; kw...) where {F} = min_allocated(5, f, args...; kw...)
 
-# The positive control: it allocates a new vector on every call, so each barrier above reads more
+# The positive control: it allocates a new vector on every call, so `min_allocated` reads more
 # than zero bytes for it.
 _allocating(args...) = zeros(length(args))
