@@ -934,6 +934,35 @@ _getb(pl, i) = pl[i].b
                 @test !haskey(file, "x")
             end
         end
+
+        # a list whose element type has no HDF5 datatype throws before anything is written, so
+        # the list saved before stays whole
+        pla = ParticleList(Matrix{Any}(undef, 2, 0); variables = vars,
+            species = Species{Any}[], speciesindex = Int[])
+        h5open(f, "r+") do file
+            before = ParticleList(file, "/p")
+            @test nodatatype(() -> ParticleMethods.h5save(
+                file, pla; path = "/p", overwrite = true))
+            @test ParticleList(file, "/p") == before
+            @test nodatatype(() -> ParticleMethods.h5save(file, pla; path = "/a"))
+            @test !haskey(file, "a")
+        end
+
+        # a list whose element type HDF5 stores as a compound type throws before anything is
+        # written, so the list saved before stays whole
+        plr = ParticleList(
+            Rational{Int}[1 // 2 1 // 3; 1 // 4 1 // 5]; variables = (x = 1, v = 2))
+        compound_list = Regex("^ArgumentError: h5save cannot write a ParticleList of element " *
+                              "type \\Q$(eltype(plr))\\E, which HDF5 stores as a compound type")
+        h5open(f, "r+") do file
+            before = ParticleList(file, "/p")
+            @test_throws compound_list ParticleMethods.h5save(
+                file, plr; path = "/p", overwrite = true)
+            @test ParticleList(file, "/p") == before
+            @test_throws compound_list ParticleMethods.h5save(file, plr; path = "/r")
+            @test !haskey(file, "r")
+        end
+
         # a complex element type is written and reads back as itself
         plc = ParticleList(
             rand(T, 2, 4); variables = vars, parameters = (c = Complex{T}(1, 2),),

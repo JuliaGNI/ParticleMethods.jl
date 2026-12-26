@@ -449,7 +449,7 @@ A variable index is written as its bounds, so `h5save` accepts an index that is 
 range or a vector of consecutive integers, which reads back as a unit range. Any other index
 throws an `ArgumentError` before anything is written, and so does the name of a variable, a
 parameter or a per-particle parameter that is empty, `.` or contains `/`, because HDF5 reads such
-a name as a path rather than as one link. A parameter or a per-particle parameter
+a name as a path rather than as one link. A list, parameter or per-particle parameter
 whose element type has no HDF5 datatype, such as `Any`, `Symbol` or `Vector{Float64}`, throws the
 error of HDF5's `datatype` before anything is written. One whose element type HDF5 stores as a
 compound type, such as `Rational{Int}`, a tuple or a named tuple, throws an `ArgumentError` before
@@ -479,9 +479,15 @@ function h5save(h5::H5DataStore, p::ParticleList; path::AbstractString = "/",
     group["particles"] = convert(Array, p.list)
 end
 
-# Check that `_write_fixed` can write the variables, parameters and per-particle parameters of
-# `p`, before anything is written, and return the bounds of the variable indices.
+# Check that `h5save` and `_write_fixed` can write `p.list`, the variables, parameters and
+# per-particle parameters of `p`, before anything is written, and return the bounds of the
+# variable indices.
 function _check_fixed(p::ParticleList)
+    close(datatype(p.list))
+    T = eltype(p.list)
+    _compound(T) && throw(ArgumentError(
+        "h5save cannot write a ParticleList of element type $T, which HDF5 stores as a " *
+        "compound type that reads back as named tuples"))
     bounds = map(_index_bounds, p.indices)
     foreach(_check_link_name, (keys(p.indices)..., keys(p.params)..., keys(p.pparams)...))
     foreach((n, x) -> _check_parameter("parameter", n, x), keys(p.params), values(p.params))

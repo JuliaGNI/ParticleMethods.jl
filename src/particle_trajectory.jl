@@ -86,9 +86,6 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
     nsteps ≥ 1 ||
         throw(ArgumentError("a ParticleTrajectory needs nsteps ≥ 1, got $nsteps"))
     nsteps = Int(nsteps) # HDF5 takes the dimensions of a dataset as tuples of `Int`
-    bounds = _check_fixed(pl)
-    nd, np = size(pl)
-    pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
     _roundtrips(T) || T === Bool ||
         throw(ArgumentError(
             "a ParticleTrajectory cannot store the element type $T; it stores " *
@@ -98,6 +95,9 @@ function ParticleTrajectory(h5::H5DataStore, pl::ParticleList{T}, t₀, nsteps::
         throw(ArgumentError(
             "a ParticleTrajectory cannot store the time type $(typeof(t₀)); it stores " *
             "$_HDF5_REAL_NAMES, and times of type String"))
+    bounds = _check_fixed(pl)
+    nd, np = size(pl)
+    pchunk = something(chunk, (max(nd, 1), max(np, 1), 1))
     ptype = datatype(T)
     ttype = datatype(typeof(t₀))
 

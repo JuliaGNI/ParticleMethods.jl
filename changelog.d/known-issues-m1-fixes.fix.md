@@ -1,0 +1,1 @@
+- **`h5save` rejects a `ParticleList` whose element type has no HDF5 datatype or stores as an HDF5 compound type (K9).** `_check_fixed` validates `p.list` alongside `p.params` and `p.pparams` before writing anything, so a `Rational{Int}` list throws an `ArgumentError` instead of writing a compound dataset that fails to read back.
