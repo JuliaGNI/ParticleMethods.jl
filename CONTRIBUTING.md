@@ -20,9 +20,10 @@ file that also has unstaged changes, because the stages read files on disk. It r
 - **Test layout** (stage 0), on a commit that touches `test/` (any file type): **blocks** when the
   tests do not follow the shared test-layout convention (`.githooks/test-layout.jl`).
 - **Tense lint** (stage 0.5), via `.githooks/check.jl` on the staged diff: **advisory** — warns
-  when added lines in comments, docstrings, `README.md`, `KNOWN_ISSUES.md`, `docs/src/`,
-  `CLAUDE.md`, or `AGENTS.md` date their text or narrate history. The `Static checks` CI job runs
-  `.githooks/check.jl range` on pull requests and blocks on `changelog`, `tense`, and `format`.
+  when added lines in comments or docstrings under `src/` or `ext/`, or in `README.md`,
+  `KNOWN_ISSUES.md`, `docs/src/`, `CLAUDE.md`, or `AGENTS.md`, date their text or narrate history
+  (`test/` is skipped). The `Static checks` CI job runs `.githooks/check.jl range` on pull requests
+  and blocks on `changelog`, `tense`, and `format`.
 - **JuliaFormatter** (stage 1), on staged `.jl` files, with this repository's `.JuliaFormatter.toml`:
   **blocks** a file that is not formatted or fails to parse. Requires JuliaFormatter 2.14 or newer,
   loaded from `RESEARCH_HARNESS_JULIA` (default `~/.local/share/research-harness/julia`) or Julia's
@@ -31,8 +32,11 @@ file that also has unstaged changes, because the stages read files on disk. It r
   **advisory**, because some findings are false positives.
 - **Unicode NFC** (stage 2.5), on staged `.jl` files: **blocks** a file that is not NFC-normalised
   (`s == Unicode.normalize(s, :NFC)`). Characters without a precomposed code point (`q̇`, `v̄`, `f̄`)
-  remain two code points in NFC. The script `githooks/nfc.jl` from the shared hook set normalises a
-  file (`julia --startup-file=no nfc.jl --apply <files>`).
+  remain two code points in NFC. Normalise a file in place with Julia's `Unicode` standard library
+  (`julia --startup-file=no -e 'using Unicode; for f in ARGS; write(f, Unicode.normalize(read(f, String), :NFC)); end' -- <files>`),
+  or with `githooks/nfc.jl` from a clone of
+  [michakraus/ResearchHarness](https://github.com/michakraus/ResearchHarness) (not installed in
+  `.githooks/`): `julia --startup-file=no <path/to/ResearchHarness>/githooks/nfc.jl --apply <files>`.
 - **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a trusted
   `sgconfig.yml` lies in a parent directory strictly above the checkout (or in
   `RESEARCH_HARNESS_AST_GREP_CONFIG` outside the checkout; configurations inside the checkout are
@@ -43,10 +47,12 @@ file that also has unstaged changes, because the stages read files on disk. It r
   `using ParticleMethods` fails in a fresh Julia process (such as on a syntax error or broken `include`).
 
 **`pre-push`** runs the full test suite (`Pkg.test` with `--check-bounds=auto`) **only when the
-push updates `main` or `master`**. A push to another branch skips the suite and leaves testing to
-CI. The suite can run for 10–30 minutes in large packages and prints little while running; that is
-not a network hang. It runs in its own process group: interrupting the hook forwards `SIGINT` to
-the group (followed by `SIGKILL` after 30 s) and reports the group ID only if processes remain.
+push updates `main` or `master`**. A push to another branch skips the hook and does not trigger CI
+on its own; CI tests topic branches through pull requests (when a pull request is opened or
+updated). The suite can run for 10–30 minutes in large packages and prints little while running;
+that is not a network hang. It runs in its own process group: interrupting the hook forwards
+`SIGINT` to the group (followed by `SIGKILL` after 30 s) and reports the group ID only if processes
+remain.
 
 Either hook can be bypassed for a single command with `--no-verify`, for a change you know it does
 not apply to:
