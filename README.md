@@ -17,5 +17,4 @@ This package implements a general framework for particle methods.
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and git
-hooks.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for git-hook setup and checks.
