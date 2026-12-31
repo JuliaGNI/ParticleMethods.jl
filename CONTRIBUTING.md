@@ -37,10 +37,14 @@ file that also has unstaged changes, because the stages read files on disk. It r
   or with `githooks/nfc.jl` from a clone of
   [michakraus/ResearchHarness](https://github.com/michakraus/ResearchHarness) (not installed in
   `.githooks/`): `julia --startup-file=no <path/to/ResearchHarness>/githooks/nfc.jl --apply <files>`.
-- **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a
-  `sgconfig.yml` lies in the repository root or a directory above it (60 s limit): **blocks** on
-  `error`-severity hits on lines added by the commit, and is **advisory** on existing lines and on
-  `warning` or `hint` hits. Skipped when `ast-grep` or `sgconfig.yml` is absent.
+- **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a trusted
+  configuration is available (60 s limit): if `RESEARCH_HARNESS_AST_GREP_CONFIG` is set, it must
+  be an absolute path to an existing file resolving outside the checkout (an invalid or
+  in-checkout override skips the stage without falling back to parent directories); otherwise the
+  hook looks for the nearest `sgconfig.yml` in a parent directory strictly above the checkout
+  whose resolved path lies outside it. It **blocks** on `error`-severity hits on lines added by
+  the commit, and is **advisory** on existing lines and on `warning` or `hint` hits. Skipped when
+  `ast-grep` or a trusted configuration is absent.
 - **Package load** (stage 3), when a `.jl` file is staged or deleted (600 s limit): **blocks** when
   `using ParticleMethods` fails in a fresh Julia process (such as on a syntax error or broken `include`).
 
