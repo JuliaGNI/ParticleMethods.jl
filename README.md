@@ -14,7 +14,7 @@ persistence for snapshots and incremental multi-step trajectories, integrating w
 
 ## Features
 
-- **`Particle`**: wraps an `AbstractVector` state with named `SubArray` views (`variables`) and
+- **`Particle`**: wraps an `AbstractVector` state with named views (`variables`) and
   metadata (`parameters`) accessible via property syntax (for example `p.x`, `p.v`, `p.w`).
 - **`ParticleList` and `eachparticle`**: stores particle states column-wise in an `AbstractMatrix`
   with named row views (`variables`), list-wide `parameters`, per-particle array parameters
@@ -83,6 +83,9 @@ end
 ```
 
 ### HDF5 snapshots and trajectories
+
+This example also requires `GeometricBase` and `HDF5` in the active environment
+(`]add GeometricBase HDF5`).
 
 ```julia
 using GeometricBase: h5save, h5load, timesteps
